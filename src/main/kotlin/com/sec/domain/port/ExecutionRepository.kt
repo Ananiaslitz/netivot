@@ -1,0 +1,23 @@
+package com.sec.domain.port
+
+import com.sec.domain.model.EventType
+import com.sec.domain.model.Execution
+import com.sec.domain.model.ExecutionEvent
+import kotlinx.serialization.json.JsonObject
+import java.util.UUID
+
+interface ExecutionRepository {
+    suspend fun create(execution: Execution, initialEvent: ExecutionEvent): Execution
+    suspend fun findById(id: UUID): Execution?
+    suspend fun findByIdempotencyKey(idempotencyKey: String): Execution?
+    suspend fun findByCorrelationId(correlationId: String): Execution?
+    suspend fun findEvents(executionId: UUID): List<ExecutionEvent>
+    suspend fun findCompletedStepsDescending(executionId: UUID): List<ExecutionEvent>
+    suspend fun updateAndAppendEvent(
+        execution: Execution,
+        stateName: String,
+        eventType: EventType,
+        payload: JsonObject
+    ): Execution
+    suspend fun claimExpiredExecutions(limit: Int = 50): List<Execution>
+}
