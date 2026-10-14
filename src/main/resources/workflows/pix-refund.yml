@@ -1,0 +1,56 @@
+name: pix-refund
+version: "1.0.0"
+initial_state: FETCH_ORIGINAL_TX
+states:
+  FETCH_ORIGINAL_TX:
+    type: task
+    action:
+      method: POST
+      url: "${PIX_CORE_BASE_URL}/pix/transactions/lookup"
+      timeout_ms: 3000
+      retries: 1
+    transitions:
+      - condition: "payload.refund_amount > payload.remaining_amount"
+        target: REFUND_REJECTED_END
+      - condition: "payload.tx_found == true"
+        target: CREDIT_REFUND_HOLD
+      - target: REFUND_REJECTED_END
+
+  CREDIT_REFUND_HOLD:
+    type: task
+    action:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/refunds"
+      timeout_ms: 3000
+      retries: 1
+    compensation:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/refunds/revert"
+      timeout_ms: 3000
+      retries: 3
+    transitions:
+      - condition: "payload.refund_ledger_status == 'RESERVED'"
+        target: DISPATCH_SPI_REFUND
+      - target: COMPENSATE
+
+  DISPATCH_SPI_REFUND:
+    type: async_wait
+    action:
+      method: POST
+      url: "${SPI_BASE_URL}/spi/refunds"
+      timeout_ms: 3000
+      retries: 1
+    timeout_ms: 30000
+    on_timeout: COMPENSATE
+    transitions:
+      - condition: "payload.event == 'SPI_REFUND_CONFIRMED'"
+        target: REFUND_COMPLETED_END
+      - target: COMPENSATE
+
+  REFUND_COMPLETED_END:
+    type: end
+    terminal_status: COMPLETED
+
+  REFUND_REJECTED_END:
+    type: end
+    terminal_status: FAILED

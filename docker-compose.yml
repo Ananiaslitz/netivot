@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ktor-sec-postgres
+    environment:
+      POSTGRES_DB: ktor_sec
+      POSTGRES_USER: sec_user
+      POSTGRES_PASSWORD: sec_password
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sec_user -d ktor_sec"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  wiremock:
+    image: wiremock/wiremock:3.10.0
+    container_name: ktor-sec-wiremock
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./docker/wiremock/mappings:/home/wiremock/mappings:ro
+    command: ["--global-response-templating", "--verbose"]
+
+  ktor-sec:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ktor-sec-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      wiremock:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DB_URL: "jdbc:postgresql://postgres:5432/ktor_sec"
+      DB_USER: "sec_user"
+      DB_PASSWORD: "sec_password"
+      LEDGER_BASE_URL: "http://wiremock:8080"
+      SPI_BASE_URL: "http://wiremock:8080"
+      PIX_CORE_BASE_URL: "http://wiremock:8080"
+      TIMEOUT_POLL_INTERVAL_MS: "500"

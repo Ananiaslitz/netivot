@@ -1,0 +1,66 @@
+name: pix-cashout
+version: "1.0.0"
+initial_state: VALIDATE_ACCOUNT
+states:
+  VALIDATE_ACCOUNT:
+    type: task
+    action:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/accounts/validate"
+      timeout_ms: 3000
+      retries: 1
+    transitions:
+      - condition: "payload.account_valid == true"
+        target: HOLD_FUNDS
+      - target: REJECTED_END
+
+  HOLD_FUNDS:
+    type: task
+    action:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/holds"
+      timeout_ms: 3000
+      retries: 1
+    compensation:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/holds/release"
+      timeout_ms: 3000
+      retries: 3
+    transitions:
+      - condition: "payload.hold_status == 'HELD'"
+        target: DISPATCH_SPI
+      - target: COMPENSATE
+
+  DISPATCH_SPI:
+    type: async_wait
+    action:
+      method: POST
+      url: "${SPI_BASE_URL}/spi/payments"
+      timeout_ms: 3000
+      retries: 1
+    timeout_ms: 30000
+    on_timeout: COMPENSATE
+    transitions:
+      - condition: "payload.event == 'SPI_CONFIRMED'"
+        target: SETTLE_LEDGER
+      - condition: "payload.event == 'SPI_REJECTED'"
+        target: COMPENSATE
+      - target: COMPENSATE
+
+  SETTLE_LEDGER:
+    type: task
+    action:
+      method: POST
+      url: "${LEDGER_BASE_URL}/ledger/settlements"
+      timeout_ms: 3000
+      retries: 2
+    transitions:
+      - target: COMPLETED_END
+
+  COMPLETED_END:
+    type: end
+    terminal_status: COMPLETED
+
+  REJECTED_END:
+    type: end
+    terminal_status: FAILED

@@ -1,0 +1,103 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/accounts/validate"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "account_valid": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/holds"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "hold_status": "HELD", "hold_id": "hold-001" }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/holds/release"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "hold_released": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/settlements"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "settled": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/spi/payments"
+      },
+      "response": {
+        "status": 202,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "spi_accepted": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/pix/transactions/lookup"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "tx_found": true, "remaining_amount": 100.0 }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/refunds"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "refund_ledger_status": "RESERVED" }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/ledger/refunds/revert"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "refund_reverted": true }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "urlPath": "/spi/refunds"
+      },
+      "response": {
+        "status": 202,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": { "spi_refund_accepted": true }
+      }
+    }
+  ]
+}
