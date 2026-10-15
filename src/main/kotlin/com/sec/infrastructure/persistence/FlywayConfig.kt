@@ -1,0 +1,38 @@
+package com.sec.infrastructure.persistence
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import org.flywaydb.core.Flyway
+import javax.sql.DataSource
+
+data class DatabaseConfig(
+    val jdbcUrl: String,
+    val username: String,
+    val password: String,
+    val maxPoolSize: Int = 20
+)
+
+object FlywayConfig {
+    fun createDataSource(config: DatabaseConfig): HikariDataSource {
+        val hikariConfig = HikariConfig().apply {
+            jdbcUrl = config.jdbcUrl
+            username = config.username
+            password = config.password
+            maximumPoolSize = config.maxPoolSize
+            minimumIdle = 2
+            connectionTimeout = 5_000
+            idleTimeout = 300_000
+            maxLifetime = 1_800_000
+            isAutoCommit = true
+        }
+        return HikariDataSource(hikariConfig)
+    }
+
+    fun migrate(dataSource: DataSource) {
+        Flyway.configure()
+            .dataSource(dataSource)
+            .locations("classpath:db/migration")
+            .load()
+            .migrate()
+    }
+}
