@@ -1,0 +1,271 @@
+package com.sec.domain.engine
+
+import com.sec.domain.model.EventType
+import com.sec.domain.model.Execution
+import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.StateNode
+import com.sec.domain.model.StateType
+import com.sec.domain.model.WorkflowDefinition
+import com.sec.domain.model.WorkflowValidationException
+import com.sec.domain.port.ActionDispatcherPort
+import com.sec.domain.port.ActionResult
+import com.sec.domain.port.ExecutionRepository
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.slf4j.LoggerFactory
+import java.time.Instant
+
+class SagaEngine(
+    private val executionRepository: ExecutionRepository,
+    private val actionDispatcher: ActionDispatcherPort,
+    private val conditionEvaluator: ConditionEvaluator,
+    private val compensationEngine: CompensationEngine
+) {
+    private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
+
+    suspend fun runFromCurrentState(
+        initialExecution: Execution,
+        definition: WorkflowDefinition
+    ): Execution {
+        var current = initialExecution
+
+        while (!current.status.isTerminal() && current.status != ExecutionStatus.WAITING_ASYNC) {
+            val node = definition.states[current.currentState]
+                ?: throw WorkflowValidationException(
+                    "State '${current.currentState}' not found in workflow '${definition.name}'"
+                )
+
+            when (node.type) {
+                StateType.END -> {
+                    val finalStatus = node.terminalStatus ?: ExecutionStatus.COMPLETED
+                    val eventType = if (finalStatus == ExecutionStatus.COMPLETED) {
+                        EventType.WORKFLOW_COMPLETED
+                    } else {
+                        EventType.WORKFLOW_FAILED
+                    }
+                    current = executionRepository.updateAndAppendEvent(
+                        execution = current.copy(
+                            status = finalStatus,
+                            timeoutAt = null,
+                            updatedAt = Instant.now()
+                        ),
+                        stateName = node.name,
+                        eventType = eventType,
+                        payload = current.contextData
+                    )
+                    logger.info(
+                        "Workflow executionId={} reached terminal state={} status={}",
+                        current.id, node.name, finalStatus
+                    )
+                    return current
+                }
+
+                StateType.TASK -> {
+                    current = executeStepActionIfPresent(current, node, definition)
+                        ?: return executionRepository.findById(current.id) ?: current
+
+                    if (current.status.isTerminal() || current.status == ExecutionStatus.COMPENSATING) {
+                        return current
+                    }
+
+                    val target = resolveNextTarget(node, current.contextData)
+                    if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+                        val reason = if (target == null) {
+                            "No transition condition matched in state '${node.name}'"
+                        } else {
+                            "Transitioned to COMPENSATE from state '${node.name}'"
+                        }
+                        return compensationEngine.compensate(current, definition, reason)
+                    }
+
+                    current = current.copy(
+                        currentState = target,
+                        updatedAt = Instant.now()
+                    )
+                }
+
+                StateType.ASYNC_WAIT -> {
+                    val afterAction = executeStepActionIfPresent(current, node, definition)
+                        ?: return executionRepository.findById(current.id) ?: current
+
+                    if (afterAction.status.isTerminal() || afterAction.status == ExecutionStatus.COMPENSATING) {
+                        return afterAction
+                    }
+
+                    val timeoutAt = Instant.now().plusMillis(node.timeoutMs ?: 30_000L)
+                    current = executionRepository.updateAndAppendEvent(
+                        execution = afterAction.copy(
+                            status = ExecutionStatus.WAITING_ASYNC,
+                            timeoutAt = timeoutAt,
+                            updatedAt = Instant.now()
+                        ),
+                        stateName = node.name,
+                        eventType = EventType.ASYNC_WAITING,
+                        payload = buildJsonObject {
+                            put("timeout_at", JsonPrimitive(timeoutAt.toString()))
+                        }
+                    )
+                    logger.info(
+                        "Workflow executionId={} paused in async_wait state={} timeoutAt={}",
+                        current.id, node.name, timeoutAt
+                    )
+                    return current
+                }
+            }
+        }
+
+        return current
+    }
+
+    suspend fun resume(
+        execution: Execution,
+        definition: WorkflowDefinition,
+        eventName: String,
+        data: JsonObject
+    ): Execution {
+        if (execution.status != ExecutionStatus.WAITING_ASYNC) {
+            throw InvalidExecutionStateException(
+                "Execution '${execution.id}' cannot be resumed from status '${execution.status}'"
+            )
+        }
+
+        val node = definition.states[execution.currentState]
+            ?: throw WorkflowValidationException(
+                "State '${execution.currentState}' not found in workflow '${definition.name}'"
+            )
+
+        val eventOverlay = JsonMerge.merge(
+            data,
+            buildJsonObject { put("event", JsonPrimitive(eventName)) }
+        )
+        val mergedContext = JsonMerge.merge(execution.contextData, eventOverlay)
+
+        val resumed = executionRepository.updateAndAppendEvent(
+            execution = execution.copy(
+                status = ExecutionStatus.RUNNING,
+                contextData = mergedContext,
+                timeoutAt = null,
+                updatedAt = Instant.now()
+            ),
+            stateName = node.name,
+            eventType = EventType.ASYNC_RESUMED,
+            payload = eventOverlay
+        )
+
+        val target = resolveNextTarget(node, resumed.contextData)
+        if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+            val reason = "Resume event '$eventName' in state '${node.name}' triggered compensation"
+            return compensationEngine.compensate(resumed, definition, reason)
+        }
+
+        return runFromCurrentState(
+            initialExecution = resumed.copy(currentState = target, updatedAt = Instant.now()),
+            definition = definition
+        )
+    }
+
+    suspend fun handleTimeout(
+        execution: Execution,
+        definition: WorkflowDefinition
+    ): Execution {
+        val node = definition.states[execution.currentState]
+            ?: throw WorkflowValidationException(
+                "State '${execution.currentState}' not found in workflow '${definition.name}'"
+            )
+
+        val timedOut = executionRepository.updateAndAppendEvent(
+            execution = execution.copy(
+                status = ExecutionStatus.RUNNING,
+                timeoutAt = null,
+                updatedAt = Instant.now()
+            ),
+            stateName = node.name,
+            eventType = EventType.TIMED_OUT,
+            payload = buildJsonObject {
+                put("timed_out_state", JsonPrimitive(node.name))
+            }
+        )
+
+        val onTimeout = node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
+        if (onTimeout == WorkflowDefinition.COMPENSATE_TARGET) {
+            return compensationEngine.compensate(
+                execution = timedOut,
+                definition = definition,
+                reason = "Timeout expired in async_wait state '${node.name}'"
+            )
+        }
+
+        return runFromCurrentState(
+            initialExecution = timedOut.copy(currentState = onTimeout, updatedAt = Instant.now()),
+            definition = definition
+        )
+    }
+
+    private suspend fun executeStepActionIfPresent(
+        execution: Execution,
+        node: StateNode,
+        definition: WorkflowDefinition
+    ): Execution? {
+        val action = node.action ?: return executionRepository.updateAndAppendEvent(
+            execution = execution.copy(updatedAt = Instant.now()),
+            stateName = node.name,
+            eventType = EventType.STEP_OK,
+            payload = JsonObject(emptyMap())
+        )
+
+        val idempotencyKey = "${execution.id}:${node.name}"
+        return when (
+            val result = actionDispatcher.dispatch(
+                action = action,
+                executionId = execution.id,
+                idempotencyKey = idempotencyKey,
+                traceId = execution.traceId,
+                payload = execution.contextData
+            )
+        ) {
+            is ActionResult.Success -> {
+                val mergedContext = JsonMerge.merge(execution.contextData, result.body)
+                executionRepository.updateAndAppendEvent(
+                    execution = execution.copy(
+                        contextData = mergedContext,
+                        updatedAt = Instant.now()
+                    ),
+                    stateName = node.name,
+                    eventType = EventType.STEP_OK,
+                    payload = result.body
+                )
+            }
+
+            is ActionResult.Failure -> {
+                val failurePayload = buildJsonObject {
+                    put("error", JsonPrimitive(result.errorMessage))
+                    result.statusCode?.let { put("status_code", JsonPrimitive(it)) }
+                }
+                val failed = executionRepository.updateAndAppendEvent(
+                    execution = execution.copy(updatedAt = Instant.now()),
+                    stateName = node.name,
+                    eventType = EventType.STEP_FAILED,
+                    payload = failurePayload
+                )
+                compensationEngine.compensate(
+                    execution = failed,
+                    definition = definition,
+                    reason = "Step '${node.name}' failed: ${result.errorMessage}"
+                )
+                null
+            }
+        }
+    }
+
+    private fun resolveNextTarget(node: StateNode, contextData: JsonObject): String? {
+        for (transition in node.transitions) {
+            val condition = transition.condition
+            if (condition == null || conditionEvaluator.evaluate(condition, contextData)) {
+                return transition.target
+            }
+        }
+        return null
+    }
+}
