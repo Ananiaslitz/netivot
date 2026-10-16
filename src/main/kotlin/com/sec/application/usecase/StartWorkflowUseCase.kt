@@ -1,0 +1,73 @@
+package com.sec.application.usecase
+
+import com.sec.domain.engine.SagaEngine
+import com.sec.domain.model.EventType
+import com.sec.domain.model.Execution
+import com.sec.domain.model.ExecutionEvent
+import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.WorkflowNotFoundException
+import com.sec.domain.port.DefinitionRepository
+import com.sec.domain.port.ExecutionRepository
+import kotlinx.serialization.json.JsonObject
+import java.time.Instant
+import java.util.UUID
+
+data class StartWorkflowResult(
+    val execution: Execution,
+    val isIdempotentReplay: Boolean
+)
+
+class StartWorkflowUseCase(
+    private val definitionRepository: DefinitionRepository,
+    private val executionRepository: ExecutionRepository,
+    private val sagaEngine: SagaEngine
+) {
+    suspend fun execute(
+        workflowName: String,
+        idempotencyKey: String,
+        correlationId: String?,
+        initialPayload: JsonObject,
+        traceId: String?
+    ): StartWorkflowResult {
+        val existing = executionRepository.findByIdempotencyKey(idempotencyKey)
+        if (existing != null) {
+            return StartWorkflowResult(execution = existing, isIdempotentReplay = true)
+        }
+
+        val definition = definitionRepository.findLatest(workflowName)
+            ?: throw WorkflowNotFoundException("Workflow '$workflowName' is not registered")
+
+        val now = Instant.now()
+        val executionId = UUID.randomUUID()
+        val resolvedCorrelationId = correlationId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+
+        val execution = Execution(
+            id = executionId,
+            workflowName = definition.name,
+            workflowVersion = definition.version,
+            idempotencyKey = idempotencyKey,
+            correlationId = resolvedCorrelationId,
+            currentState = definition.initialState,
+            status = ExecutionStatus.RUNNING,
+            contextData = initialPayload,
+            timeoutAt = null,
+            traceId = traceId,
+            createdAt = now,
+            updatedAt = now
+        )
+
+        val initialEvent = ExecutionEvent(
+            id = UUID.randomUUID(),
+            executionId = executionId,
+            sequenceNum = 1,
+            stateName = definition.initialState,
+            eventType = EventType.WORKFLOW_STARTED,
+            payload = initialPayload,
+            createdAt = now
+        )
+
+        val persisted = executionRepository.create(execution, initialEvent)
+        val resultExecution = sagaEngine.runFromCurrentState(persisted, definition)
+        return StartWorkflowResult(execution = resultExecution, isIdempotentReplay = false)
+    }
+}
