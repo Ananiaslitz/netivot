@@ -1,0 +1,305 @@
+package com.sec.e2e
+
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.matching
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
+import com.sec.AppSettings
+import com.sec.domain.model.EventType
+import com.sec.domain.model.ExecutionStatus
+import com.sec.infrastructure.persistence.DatabaseConfig
+import com.sec.infrastructure.persistence.FlywayConfig
+import com.sec.interfaces.rest.ExecutionDetailsResponse
+import com.sec.interfaces.rest.ExecutionSnapshotResponse
+import com.sec.interfaces.rest.WorkflowSummaryResponse
+import com.sec.secModule
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import java.util.UUID
+
+@Testcontainers
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class SagaCoordinatorE2ETest {
+
+    companion object {
+        @Container
+        @JvmStatic
+        val postgres = PostgreSQLContainer("postgres:16-alpine").apply {
+            withDatabaseName("ktor_sec_test")
+            withUsername("sec_test")
+            withPassword("sec_test")
+        }
+    }
+
+    private lateinit var wireMock: WireMockServer
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @BeforeAll
+    fun setupInfrastructure() {
+        if (!postgres.isRunning) postgres.start()
+        wireMock = WireMockServer(wireMockConfig().dynamicPort())
+        wireMock.start()
+    }
+
+    @AfterAll
+    fun tearDown() {
+        wireMock.stop()
+    }
+
+    @BeforeEach
+    fun resetStubs() {
+        wireMock.resetAll()
+        stubDefaultHappyEndpoints()
+    }
+
+    private fun testSettings(startWorker: Boolean = false): AppSettings {
+        val baseUrl = wireMock.baseUrl()
+        return AppSettings(
+            dbConfig = DatabaseConfig(
+                jdbcUrl = postgres.jdbcUrl,
+                username = postgres.username,
+                password = postgres.password
+            ),
+            timeoutPollIntervalMs = 150L,
+            envOverrides = mapOf(
+                "LEDGER_BASE_URL" to baseUrl,
+                "SPI_BASE_URL" to baseUrl,
+                "PIX_CORE_BASE_URL" to baseUrl
+            ),
+            startTimeoutWorker = startWorker
+        )
+    }
+
+    private fun stubDefaultHappyEndpoints() {
+        wireMock.stubFor(
+            post(urlEqualTo("/ledger/accounts/validate")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"account_valid": true}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/ledger/holds")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"hold_status": "HELD", "hold_id": "hold-xyz"}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/ledger/holds/release")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"hold_released": true}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/spi/payments")).willReturn(
+                aResponse().withStatus(202)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"spi_accepted": true}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/ledger/settlements")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"settled": true}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/pix/transactions/lookup")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"tx_found": true, "remaining_amount": 50.0}""")
+            )
+        )
+    }
+
+    @Test
+    fun `pix-cashout happy path passes through async_wait and completes via resume`() = testApplication {
+        application {
+            secModule(testSettings())
+        }
+
+        val idempotencyKey = "idem-${UUID.randomUUID()}"
+        val correlationId = "corr-${UUID.randomUUID()}"
+
+        // 1. Start workflow -> pauses at DISPATCH_SPI (202 Accepted)
+        val startResponse = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", idempotencyKey)
+            header("X-Correlation-Id", correlationId)
+            header("X-Trace-Id", "trace-happy-001")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 250.0, "pix_key": "user@example.com"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResponse.status)
+        val started = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResponse.bodyAsText())
+        assertEquals(ExecutionStatus.WAITING_ASYNC, started.status)
+        assertEquals("DISPATCH_SPI", started.currentState)
+        assertEquals(correlationId, started.correlationId)
+
+        // 2. Idempotent replay -> returns 200 OK with same execution_id
+        val replayResponse = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", idempotencyKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 250.0}""")
+        }
+        assertEquals(HttpStatusCode.OK, replayResponse.status)
+        val replayed = json.decodeFromString(ExecutionSnapshotResponse.serializer(), replayResponse.bodyAsText())
+        assertEquals(started.executionId, replayed.executionId)
+
+        // 3. Resume via /v1/workflows/resume/{correlationId}
+        val resumeResponse = client.post("/v1/workflows/resume/$correlationId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"event": "SPI_CONFIRMED", "data": {"end_to_end_id": "E2E-999"}}""")
+        }
+        assertEquals(HttpStatusCode.OK, resumeResponse.status)
+        val completed = json.decodeFromString(ExecutionSnapshotResponse.serializer(), resumeResponse.bodyAsText())
+        assertEquals(ExecutionStatus.COMPLETED, completed.status)
+        assertEquals("COMPLETED_END", completed.currentState)
+
+        // 4. Query execution & ordered event trail
+        val detailsResponse = client.get("/v1/executions/${started.executionId}")
+        assertEquals(HttpStatusCode.OK, detailsResponse.status)
+        val details = json.decodeFromString(ExecutionDetailsResponse.serializer(), detailsResponse.bodyAsText())
+        assertEquals(ExecutionStatus.COMPLETED, details.execution.status)
+        assertEquals(
+            listOf(
+                EventType.WORKFLOW_STARTED,
+                EventType.STEP_OK,      // VALIDATE_ACCOUNT
+                EventType.STEP_OK,      // HOLD_FUNDS
+                EventType.STEP_OK,      // DISPATCH_SPI initial action
+                EventType.ASYNC_WAITING,// DISPATCH_SPI waiting
+                EventType.ASYNC_RESUMED,// DISPATCH_SPI resumed
+                EventType.STEP_OK,      // SETTLE_LEDGER
+                EventType.WORKFLOW_COMPLETED
+            ),
+            details.events.map { it.eventType }
+        )
+
+        wireMock.verify(
+            postRequestedFor(urlEqualTo("/ledger/holds"))
+                .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS"))
+                .withHeader("X-Trace-Id", equalTo("trace-happy-001"))
+        )
+    }
+
+    @Test
+    fun `pix-cashout timeout in DISPATCH_SPI triggers LIFO compensation to release ledger hold`() = testApplication {
+        val settings = testSettings(startWorker = true)
+        application {
+            secModule(settings)
+        }
+
+        val idempotencyKey = "idem-${UUID.randomUUID()}"
+        val startResponse = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", idempotencyKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 500.0, "pix_key": "timeout@example.com"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResponse.status)
+        val started = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResponse.bodyAsText())
+        assertEquals(ExecutionStatus.WAITING_ASYNC, started.status)
+
+        // Force timeout_at into the past so TimeoutSchedulerWorker claims it via FOR UPDATE SKIP LOCKED
+        val ds = FlywayConfig.createDataSource(settings.dbConfig)
+        ds.use {
+            it.connection.use { conn ->
+                conn.prepareStatement(
+                    "UPDATE workflow_executions SET timeout_at = NOW() - INTERVAL '5 seconds' WHERE id = ?"
+                ).use { ps ->
+                    ps.setObject(1, UUID.fromString(started.executionId))
+                    ps.executeUpdate()
+                }
+            }
+        }
+
+        // Wait for TimeoutSchedulerWorker to process the expired execution
+        var finalDetails: ExecutionDetailsResponse? = null
+        for (attempt in 1..30) {
+            val resp = client.get("/v1/executions/${started.executionId}")
+            val details = json.decodeFromString(ExecutionDetailsResponse.serializer(), resp.bodyAsText())
+            if (details.execution.status == ExecutionStatus.COMPENSATED) {
+                finalDetails = details
+                break
+            }
+            delay(150L)
+        }
+
+        requireNotNull(finalDetails) { "Execution did not reach COMPENSATED status in time" }
+        assertEquals(ExecutionStatus.COMPENSATED, finalDetails.execution.status)
+        assertTrue(finalDetails.events.any { it.eventType == EventType.TIMED_OUT })
+        assertTrue(finalDetails.events.any { it.eventType == EventType.COMPENSATED })
+
+        // Verify LIFO compensation called /ledger/holds/release with exact Idempotency-Key
+        wireMock.verify(
+            postRequestedFor(urlEqualTo("/ledger/holds/release"))
+                .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS:compensate"))
+                .withHeader("X-Execution-Id", matching(started.executionId))
+        )
+    }
+
+    @Test
+    fun `pix-refund rejects via CEL rule when refund_amount exceeds remaining_amount`() = testApplication {
+        application {
+            secModule(testSettings())
+        }
+
+        val idempotencyKey = "idem-${UUID.randomUUID()}"
+        val response = client.post("/v1/workflows/pix-refund/executions") {
+            header("Idempotency-Key", idempotencyKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"tx_id": "tx-001", "refund_amount": 100.0}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val snapshot = json.decodeFromString(ExecutionSnapshotResponse.serializer(), response.bodyAsText())
+        assertEquals(ExecutionStatus.FAILED, snapshot.status)
+        assertEquals("REFUND_REJECTED_END", snapshot.currentState)
+
+        // Ensure ledger refund reservation was never called
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/ledger/refunds")))
+    }
+
+    @Test
+    fun `workflows list and prometheus metrics endpoints respond properly`() = testApplication {
+        application {
+            secModule(testSettings())
+        }
+
+        val workflowsResp = client.get("/v1/workflows")
+        assertEquals(HttpStatusCode.OK, workflowsResp.status)
+        val workflows = json.decodeFromString(
+            kotlinx.serialization.builtins.ListSerializer(WorkflowSummaryResponse.serializer()),
+            workflowsResp.bodyAsText()
+        )
+        assertEquals(listOf("pix-cashout", "pix-refund"), workflows.map { it.name })
+
+        val metricsResp = client.get("/metrics")
+        assertEquals(HttpStatusCode.OK, metricsResp.status)
+        assertTrue(metricsResp.bodyAsText().contains("ktor_http_server_requests"))
+    }
+}
