@@ -15,6 +15,7 @@ data class Execution(
     val contextData: JsonObject,
     val timeoutAt: Instant? = null,
     val traceId: String? = null,
+    val version: Long = 1L,
     val createdAt: Instant,
     val updatedAt: Instant
 )

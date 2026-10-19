@@ -12,4 +12,6 @@ class ExecutionNotFoundException(message: String) : DomainException(message)
 
 class InvalidExecutionStateException(message: String) : DomainException(message)
 
+class OptimisticLockException(message: String) : DomainException(message)
+
 class ConditionEvaluationException(message: String, cause: Throwable? = null) : DomainException(message, cause)

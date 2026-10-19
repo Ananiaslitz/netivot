@@ -24,6 +24,7 @@ object FlywayConfig {
             idleTimeout = 300_000
             maxLifetime = 1_800_000
             isAutoCommit = true
+            connectionInitSql = "SET lock_timeout = '3s'; SET statement_timeout = '10s';"
         }
         return HikariDataSource(hikariConfig)
     }
