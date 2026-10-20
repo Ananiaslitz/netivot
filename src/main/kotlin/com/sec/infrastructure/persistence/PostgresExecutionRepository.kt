@@ -4,6 +4,7 @@ import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.port.ExecutionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,12 +26,13 @@ class PostgresExecutionRepository(
     override suspend fun create(execution: Execution, initialEvent: ExecutionEvent): Execution {
         return withContext(Dispatchers.IO) {
             inTransaction { conn ->
-                conn.prepareStatement(
+                val inserted = conn.prepareStatement(
                     """
                     INSERT INTO workflow_executions (
                         id, workflow_name, workflow_version, idempotency_key, correlation_id,
-                        current_state, status, context_data, timeout_at, trace_id, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        current_state, status, context_data, timeout_at, trace_id, version, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (idempotency_key) DO NOTHING
                     """.trimIndent()
                 ).use { ps ->
                     ps.setObject(1, execution.id)
@@ -43,9 +45,15 @@ class PostgresExecutionRepository(
                     ps.setObject(8, toJsonb(execution.contextData))
                     ps.setTimestamp(9, execution.timeoutAt?.let { Timestamp.from(it) })
                     ps.setString(10, execution.traceId)
-                    ps.setTimestamp(11, Timestamp.from(execution.createdAt))
-                    ps.setTimestamp(12, Timestamp.from(execution.updatedAt))
+                    ps.setLong(11, execution.version)
+                    ps.setTimestamp(12, Timestamp.from(execution.createdAt))
+                    ps.setTimestamp(13, Timestamp.from(execution.updatedAt))
                     ps.executeUpdate()
+                }
+
+                if (inserted == 0) {
+                    return@inTransaction selectByIdempotencyKey(conn, execution.idempotencyKey)
+                        ?: error("Execution conflict on idempotency_key='${execution.idempotencyKey}' but row not found")
                 }
 
                 insertEvent(conn, initialEvent)
@@ -61,7 +69,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           created_at, updated_at
+                           version, created_at, updated_at
                     FROM workflow_executions
                     WHERE id = ?
                     """.trimIndent()
@@ -78,20 +86,7 @@ class PostgresExecutionRepository(
     override suspend fun findByIdempotencyKey(idempotencyKey: String): Execution? {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
-                conn.prepareStatement(
-                    """
-                    SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
-                           current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           created_at, updated_at
-                    FROM workflow_executions
-                    WHERE idempotency_key = ?
-                    """.trimIndent()
-                ).use { ps ->
-                    ps.setString(1, idempotencyKey)
-                    ps.executeQuery().use { rs ->
-                        if (rs.next()) rs.toExecution() else null
-                    }
-                }
+                selectByIdempotencyKey(conn, idempotencyKey)
             }
         }
     }
@@ -103,7 +98,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           created_at, updated_at
+                           version, created_at, updated_at
                     FROM workflow_executions
                     WHERE correlation_id = ?
                     """.trimIndent()
@@ -173,45 +168,72 @@ class PostgresExecutionRepository(
         return withContext(Dispatchers.IO) {
             inTransaction { conn ->
                 val now = Instant.now()
-                val updated = execution.copy(updatedAt = now)
-
-                conn.prepareStatement(
+                val inserted = conn.prepareStatement(
                     """
-                    UPDATE workflow_executions
-                    SET current_state = ?, status = ?, context_data = ?, timeout_at = ?, updated_at = ?
-                    WHERE id = ?
+                    WITH updated AS (
+                        UPDATE workflow_executions
+                        SET current_state = ?,
+                            status = ?,
+                            context_data = ?,
+                            timeout_at = ?,
+                            version = version + 1,
+                            updated_at = ?
+                        WHERE id = ? AND version = ?
+                        RETURNING id
+                    ),
+                    next_seq AS (
+                        SELECT COALESCE(MAX(sequence_num), 0) + 1 AS seq
+                        FROM workflow_events
+                        WHERE execution_id = (SELECT id FROM updated)
+                    )
+                    INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
+                    SELECT ?, updated.id, next_seq.seq, ?, ?, ?, ?
+                    FROM updated, next_seq
                     """.trimIndent()
                 ).use { ps ->
-                    ps.setString(1, updated.currentState)
-                    ps.setString(2, updated.status.name)
-                    ps.setObject(3, toJsonb(updated.contextData))
-                    ps.setTimestamp(4, updated.timeoutAt?.let { Timestamp.from(it) })
+                    ps.setString(1, execution.currentState)
+                    ps.setString(2, execution.status.name)
+                    ps.setObject(3, toJsonb(execution.contextData))
+                    ps.setTimestamp(4, execution.timeoutAt?.let { Timestamp.from(it) })
                     ps.setTimestamp(5, Timestamp.from(now))
-                    ps.setObject(6, updated.id)
+                    ps.setObject(6, execution.id)
+                    ps.setLong(7, execution.version)
+                    ps.setObject(8, UUID.randomUUID())
+                    ps.setString(9, stateName)
+                    ps.setString(10, eventType.name)
+                    ps.setObject(11, toJsonb(payload))
+                    ps.setTimestamp(12, Timestamp.from(now))
                     ps.executeUpdate()
                 }
 
-                val nextSeq = conn.prepareStatement(
-                    "SELECT COALESCE(MAX(sequence_num), 0) + 1 AS next_seq FROM workflow_events WHERE execution_id = ?"
-                ).use { ps ->
-                    ps.setObject(1, updated.id)
-                    ps.executeQuery().use { rs ->
-                        rs.next()
-                        rs.getInt("next_seq")
-                    }
+                if (inserted == 0) {
+                    throw OptimisticLockException(
+                        "Concurrent modification detected for executionId=${execution.id} expectedVersion=${execution.version}"
+                    )
                 }
 
-                val event = ExecutionEvent(
-                    id = UUID.randomUUID(),
-                    executionId = updated.id,
-                    sequenceNum = nextSeq,
-                    stateName = stateName,
-                    eventType = eventType,
-                    payload = payload,
-                    createdAt = now
+                execution.copy(
+                    version = execution.version + 1,
+                    updatedAt = now
                 )
-                insertEvent(conn, event)
-                updated
+            }
+        }
+    }
+
+    override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
+        return withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    """
+                    INSERT INTO resume_idempotency (idempotency_key, execution_id)
+                    VALUES (?, ?)
+                    ON CONFLICT (idempotency_key) DO NOTHING
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setString(1, idempotencyKey)
+                    ps.setObject(2, executionId)
+                    ps.executeUpdate() > 0
+                }
             }
         }
     }
@@ -223,7 +245,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           created_at, updated_at
+                           version, created_at, updated_at
                     FROM workflow_executions
                     WHERE status = 'WAITING_ASYNC' AND timeout_at <= NOW()
                     ORDER BY timeout_at ASC
@@ -239,12 +261,12 @@ class PostgresExecutionRepository(
                     }
                 }
 
+                val now = Instant.now()
                 if (claimed.isNotEmpty()) {
-                    val now = Instant.now()
                     conn.prepareStatement(
                         """
                         UPDATE workflow_executions
-                        SET status = 'RUNNING', timeout_at = NULL, updated_at = ?
+                        SET status = 'RUNNING', timeout_at = NULL, version = version + 1, updated_at = ?
                         WHERE id = ?
                         """.trimIndent()
                     ).use { ps ->
@@ -257,7 +279,31 @@ class PostgresExecutionRepository(
                     }
                 }
 
-                claimed.map { it.copy(status = ExecutionStatus.RUNNING, timeoutAt = null) }
+                claimed.map {
+                    it.copy(
+                        status = ExecutionStatus.RUNNING,
+                        timeoutAt = null,
+                        version = it.version + 1,
+                        updatedAt = now
+                    )
+                }
+            }
+        }
+    }
+
+    private fun selectByIdempotencyKey(conn: Connection, idempotencyKey: String): Execution? {
+        return conn.prepareStatement(
+            """
+            SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
+                   current_state, status, context_data::text AS context_json, timeout_at, trace_id,
+                   version, created_at, updated_at
+            FROM workflow_executions
+            WHERE idempotency_key = ?
+            """.trimIndent()
+        ).use { ps ->
+            ps.setString(1, idempotencyKey)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) rs.toExecution() else null
             }
         }
     }
@@ -317,6 +363,7 @@ class PostgresExecutionRepository(
             contextData = json.decodeFromString(JsonObject.serializer(), contextJson),
             timeoutAt = getTimestamp("timeout_at")?.toInstant(),
             traceId = getString("trace_id"),
+            version = getLong("version"),
             createdAt = getTimestamp("created_at").toInstant(),
             updatedAt = getTimestamp("updated_at").toInstant()
         )

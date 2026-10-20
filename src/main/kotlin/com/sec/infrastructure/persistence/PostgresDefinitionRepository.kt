@@ -19,28 +19,14 @@ class PostgresDefinitionRepository(
     override suspend fun upsertAndVerify(definition: WorkflowDefinition) {
         withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
-                val existingChecksum = conn.prepareStatement(
-                    "SELECT checksum_sha256 FROM workflow_definitions WHERE name = ? AND version = ?"
-                ).use { ps ->
-                    ps.setString(1, definition.name)
-                    ps.setString(2, definition.version)
-                    ps.executeQuery().use { rs ->
-                        if (rs.next()) rs.getString("checksum_sha256") else null
-                    }
-                }
-
-                if (existingChecksum != null) {
-                    if (existingChecksum != definition.checksumSha256) {
-                        throw WorkflowDefinitionConflictException(
-                            "Workflow '${definition.name}' version '${definition.version}' already registered " +
-                                "with checksum '$existingChecksum', cannot silently overwrite with '${definition.checksumSha256}'"
-                        )
-                    }
-                } else {
+                val prevAutoCommit = conn.autoCommit
+                conn.autoCommit = false
+                try {
                     conn.prepareStatement(
                         """
                         INSERT INTO workflow_definitions (id, name, version, checksum_sha256, yaml_content)
                         VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (name, version) DO NOTHING
                         """.trimIndent()
                     ).use { ps ->
                         ps.setObject(1, UUID.randomUUID())
@@ -50,6 +36,30 @@ class PostgresDefinitionRepository(
                         ps.setString(5, definition.rawYaml)
                         ps.executeUpdate()
                     }
+
+                    val persistedChecksum = conn.prepareStatement(
+                        "SELECT checksum_sha256 FROM workflow_definitions WHERE name = ? AND version = ?"
+                    ).use { ps ->
+                        ps.setString(1, definition.name)
+                        ps.setString(2, definition.version)
+                        ps.executeQuery().use { rs ->
+                            if (rs.next()) rs.getString("checksum_sha256") else null
+                        }
+                    }
+
+                    if (persistedChecksum != null && persistedChecksum != definition.checksumSha256) {
+                        throw WorkflowDefinitionConflictException(
+                            "Workflow '${definition.name}' version '${definition.version}' already registered " +
+                                "with checksum '$persistedChecksum', cannot silently overwrite with '${definition.checksumSha256}'"
+                        )
+                    }
+
+                    conn.commit()
+                } catch (e: Exception) {
+                    runCatching { conn.rollback() }
+                    throw e
+                } finally {
+                    runCatching { conn.autoCommit = prevAutoCommit }
                 }
             }
         }
