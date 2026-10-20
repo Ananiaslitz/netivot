@@ -27,9 +27,8 @@ class GraphValidator(
             )
         }
 
-        // 2. Verify at least one END state exists
-        val endStates = definition.states.values.filter { it.type == StateType.END }
-        if (endStates.isEmpty()) {
+        // 2. Verify at least one END state exists (O(1) auxiliary space)
+        if (definition.states.values.none { it.type == StateType.END }) {
             throw WorkflowValidationException(
                 "Workflow '${definition.name}' must contain at least one state with type: end"
             )
@@ -80,24 +79,80 @@ class GraphValidator(
             }
         }
 
-        // 4. Reject infinite cycles without a wait (async_wait) or terminal (end) state
+        // 4. Verify reachability from initialState (no dead states) and at least one reachable END state
+        validateReachabilityAndTermination(definition)
+
+        // 5. Reject infinite cycles without a wait (async_wait) or terminal (end) state (iterative DFS)
         detectSynchronousCycles(definition)
+    }
+
+    private fun validateReachabilityAndTermination(definition: WorkflowDefinition) {
+        val visited = HashSet<String>(definition.states.size)
+        val queue = ArrayDeque<String>()
+        visited.add(definition.initialState)
+        queue.addLast(definition.initialState)
+
+        var endReachable = false
+        while (queue.isNotEmpty()) {
+            val stateName = queue.removeFirst()
+            val node = definition.states[stateName] ?: continue
+            if (node.type == StateType.END) {
+                endReachable = true
+            }
+
+            for (transition in node.transitions) {
+                val target = transition.target
+                if (target != WorkflowDefinition.COMPENSATE_TARGET && visited.add(target)) {
+                    queue.addLast(target)
+                }
+            }
+
+            val onTimeout = node.onTimeout
+            if (onTimeout != null && onTimeout != WorkflowDefinition.COMPENSATE_TARGET && visited.add(onTimeout)) {
+                queue.addLast(onTimeout)
+            }
+        }
+
+        if (!endReachable) {
+            throw WorkflowValidationException(
+                "Workflow '${definition.name}' has no reachable 'end' state from initial_state '${definition.initialState}'"
+            )
+        }
+
+        val unreachable = definition.states.keys - visited
+        if (unreachable.isNotEmpty()) {
+            throw WorkflowValidationException(
+                "Workflow '${definition.name}' contains unreachable dead states: ${unreachable.sorted()}"
+            )
+        }
     }
 
     private fun detectSynchronousCycles(definition: WorkflowDefinition) {
         val visitStates = definition.states.keys.associateWith { VisitState.UNVISITED }.toMutableMap()
+        val stack = ArrayDeque<Pair<String, Int>>()
 
-        fun dfs(stateName: String) {
-            val node = definition.states[stateName] ?: return
-            if (node.type != StateType.TASK) {
-                // ASYNC_WAIT pauses execution and END terminates it, breaking any synchronous infinite loop
-                visitStates[stateName] = VisitState.VISITED
-                return
+        for (startState in definition.states.keys) {
+            if (visitStates[startState] != VisitState.UNVISITED) continue
+            val startNode = definition.states[startState] ?: continue
+            if (startNode.type != StateType.TASK) {
+                visitStates[startState] = VisitState.VISITED
+                continue
             }
 
-            visitStates[stateName] = VisitState.VISITING
-            for (transition in node.transitions) {
-                val target = transition.target
+            visitStates[startState] = VisitState.VISITING
+            stack.addLast(startState to 0)
+
+            while (stack.isNotEmpty()) {
+                val (currentName, edgeIndex) = stack.removeLast()
+                val currentNode = definition.states[currentName]!!
+
+                if (edgeIndex >= currentNode.transitions.size) {
+                    visitStates[currentName] = VisitState.VISITED
+                    continue
+                }
+
+                stack.addLast(currentName to (edgeIndex + 1))
+                val target = currentNode.transitions[edgeIndex].target
                 if (target == WorkflowDefinition.COMPENSATE_TARGET) continue
                 val targetNode = definition.states[target] ?: continue
                 if (targetNode.type != StateType.TASK) continue
@@ -106,17 +161,12 @@ class GraphValidator(
                     VisitState.VISITING -> throw WorkflowValidationException(
                         "Workflow '${definition.name}' contains an infinite synchronous cycle involving state '$target' without an async_wait or end state"
                     )
-                    VisitState.UNVISITED -> dfs(target)
-                    VisitState.VISITED -> Unit
-                    null -> Unit
+                    VisitState.UNVISITED -> {
+                        visitStates[target] = VisitState.VISITING
+                        stack.addLast(target to 0)
+                    }
+                    VisitState.VISITED, null -> Unit
                 }
-            }
-            visitStates[stateName] = VisitState.VISITED
-        }
-
-        for (stateName in definition.states.keys) {
-            if (visitStates[stateName] == VisitState.UNVISITED) {
-                dfs(stateName)
             }
         }
     }

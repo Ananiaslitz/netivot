@@ -9,7 +9,14 @@ object JsonMerge {
         if (base.isEmpty()) return overlay
         return buildJsonObject {
             base.forEach { (k, v) -> put(k, v) }
-            overlay.forEach { (k, v) -> put(k, v) }
+            overlay.forEach { (k, v) ->
+                val existing = base[k]
+                if (existing is JsonObject && v is JsonObject) {
+                    put(k, merge(existing, v))
+                } else {
+                    put(k, v)
+                }
+            }
         }
     }
 }

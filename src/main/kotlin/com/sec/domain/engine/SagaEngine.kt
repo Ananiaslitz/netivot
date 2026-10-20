@@ -170,6 +170,12 @@ class SagaEngine(
         execution: Execution,
         definition: WorkflowDefinition
     ): Execution {
+        if (execution.status.isTerminal()) {
+            throw InvalidExecutionStateException(
+                "Execution '${execution.id}' cannot time out from terminal status '${execution.status}'"
+            )
+        }
+
         val node = definition.states[execution.currentState]
             ?: throw WorkflowValidationException(
                 "State '${execution.currentState}' not found in workflow '${definition.name}'"
@@ -260,9 +266,15 @@ class SagaEngine(
     }
 
     private fun resolveNextTarget(node: StateNode, contextData: JsonObject): String? {
+        if (node.transitions.isEmpty()) return null
+        val prepared = if (node.transitions.any { it.condition != null }) {
+            conditionEvaluator.preparePayload(contextData)
+        } else {
+            emptyMap()
+        }
         for (transition in node.transitions) {
             val condition = transition.condition
-            if (condition == null || conditionEvaluator.evaluate(condition, contextData)) {
+            if (condition == null || conditionEvaluator.evaluatePrepared(condition, prepared)) {
                 return transition.target
             }
         }
