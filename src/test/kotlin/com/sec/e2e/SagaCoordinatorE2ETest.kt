@@ -171,8 +171,10 @@ class SagaCoordinatorE2ETest {
         val replayed = json.decodeFromString(ExecutionSnapshotResponse.serializer(), replayResponse.bodyAsText())
         assertEquals(started.executionId, replayed.executionId)
 
-        // 3. Resume via /v1/workflows/resume/{correlationId}
+        // 3. Resume via /v1/workflows/resume/{correlationId} with Idempotency-Key
+        val resumeIdempotencyKey = "resume-${UUID.randomUUID()}"
         val resumeResponse = client.post("/v1/workflows/resume/$correlationId") {
+            header("Idempotency-Key", resumeIdempotencyKey)
             contentType(ContentType.Application.Json)
             setBody("""{"event": "SPI_CONFIRMED", "data": {"end_to_end_id": "E2E-999"}}""")
         }
@@ -180,6 +182,15 @@ class SagaCoordinatorE2ETest {
         val completed = json.decodeFromString(ExecutionSnapshotResponse.serializer(), resumeResponse.bodyAsText())
         assertEquals(ExecutionStatus.COMPLETED, completed.status)
         assertEquals("COMPLETED_END", completed.currentState)
+        assertTrue(completed.version > started.version)
+
+        // 3b. Duplicate /resume with same Idempotency-Key returns 200 OK without double-processing
+        val duplicateResumeResponse = client.post("/v1/workflows/resume/$correlationId") {
+            header("Idempotency-Key", resumeIdempotencyKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"event": "SPI_CONFIRMED", "data": {"end_to_end_id": "E2E-999"}}""")
+        }
+        assertEquals(HttpStatusCode.OK, duplicateResumeResponse.status)
 
         // 4. Query execution & ordered event trail
         val detailsResponse = client.get("/v1/executions/${started.executionId}")
