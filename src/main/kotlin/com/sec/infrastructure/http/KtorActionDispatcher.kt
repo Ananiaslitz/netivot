@@ -23,11 +23,53 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
+import java.net.URI
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
+
+class HostCircuitBreaker(
+    private val failureThreshold: Int = 5,
+    private val openDurationMs: Long = 10_000L
+) {
+    private class HostState {
+        val consecutiveFailures = AtomicInteger(0)
+        val openUntilMs = AtomicLong(0L)
+    }
+
+    private val states = ConcurrentHashMap<String, HostState>()
+
+    fun allowRequest(host: String): Boolean {
+        val state = states[host] ?: return true
+        val openUntil = state.openUntilMs.get()
+        if (openUntil == 0L) return true
+        return System.currentTimeMillis() >= openUntil
+    }
+
+    fun recordSuccess(host: String) {
+        states[host]?.let {
+            it.consecutiveFailures.set(0)
+            it.openUntilMs.set(0L)
+        }
+    }
+
+    fun recordFailure(host: String) {
+        val state = states.computeIfAbsent(host) { HostState() }
+        val failures = state.consecutiveFailures.incrementAndGet()
+        if (failures >= failureThreshold) {
+            state.openUntilMs.set(System.currentTimeMillis() + openDurationMs)
+        }
+    }
+}
 
 class KtorActionDispatcher(
     private val httpClient: HttpClient = defaultHttpClient(),
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val circuitBreaker: HostCircuitBreaker = HostCircuitBreaker(),
+    private val baseBackoffMs: Long = 100L,
+    private val maxBackoffMs: Long = 2_000L
 ) : ActionDispatcherPort {
 
     private val logger = LoggerFactory.getLogger(KtorActionDispatcher::class.java)
@@ -39,6 +81,14 @@ class KtorActionDispatcher(
         traceId: String?,
         payload: JsonObject
     ): ActionResult {
+        val hostKey = runCatching { URI(action.url).authority ?: action.url }.getOrDefault(action.url)
+        if (!circuitBreaker.allowRequest(hostKey)) {
+            return ActionResult.Failure(
+                statusCode = null,
+                errorMessage = "Circuit breaker OPEN for host '$hostKey'"
+            )
+        }
+
         val maxAttempts = (action.retries + 1).coerceAtLeast(1)
         var lastFailure: ActionResult.Failure? = null
 
@@ -80,15 +130,20 @@ class KtorActionDispatcher(
                 }
 
                 if (result is ActionResult.Success) {
+                    circuitBreaker.recordSuccess(hostKey)
                     return result
                 }
+
                 lastFailure = result as ActionResult.Failure
-                // Do not retry 4xx client/business rejections unless 408/429
                 val code = lastFailure.statusCode
                 if (code != null && code in 400..499 && code != 408 && code != 429) {
+                    // Business / client rejections do not trip the circuit breaker or retry
+                    circuitBreaker.recordSuccess(hostKey)
                     return lastFailure
                 }
+                circuitBreaker.recordFailure(hostKey)
             } catch (e: Exception) {
+                circuitBreaker.recordFailure(hostKey)
                 logger.warn(
                     "Action dispatch attempt {}/{} failed for executionId={} url={}: {}",
                     attempt, maxAttempts, executionId, action.url, e.message
@@ -100,7 +155,9 @@ class KtorActionDispatcher(
             }
 
             if (attempt < maxAttempts) {
-                delay(100L * attempt)
+                val cap = minOf(maxBackoffMs, baseBackoffMs * (1L shl (attempt - 1)))
+                val jitterDelay = if (cap > 0) Random.nextLong(0, cap + 1) else 0L
+                delay(jitterDelay)
             }
         }
 

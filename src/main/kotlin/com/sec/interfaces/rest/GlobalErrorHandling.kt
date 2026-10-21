@@ -3,6 +3,7 @@ package com.sec.interfaces.rest
 import com.sec.domain.model.ConditionEvaluationException
 import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.model.WorkflowValidationException
 import io.ktor.http.HttpStatusCode
@@ -32,6 +33,12 @@ fun Application.configureGlobalErrorHandling() {
             call.respond(
                 HttpStatusCode.Conflict,
                 ErrorResponse("INVALID_EXECUTION_STATE", cause.message ?: "Invalid execution state")
+            )
+        }
+        exception<OptimisticLockException> { call, cause ->
+            call.respond(
+                HttpStatusCode.Conflict,
+                ErrorResponse("OPTIMISTIC_LOCK_CONFLICT", cause.message ?: "Concurrent execution modification")
             )
         }
         exception<WorkflowValidationException> { call, cause ->

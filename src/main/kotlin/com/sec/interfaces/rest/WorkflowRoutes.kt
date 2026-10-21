@@ -68,11 +68,13 @@ fun Route.workflowRoutes(
             val correlationId = call.parameters["correlationId"]
                 ?: throw IllegalArgumentException("Missing correlationId path parameter")
 
+            val idempotencyKey = call.request.header("Idempotency-Key")?.takeIf { it.isNotBlank() }
             val request = call.receive<ResumeRequest>()
             val updated = resumeAsyncWorkflowUseCase.execute(
                 correlationId = correlationId,
                 event = request.event,
-                data = request.data
+                data = request.data,
+                idempotencyKey = idempotencyKey
             )
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
         }

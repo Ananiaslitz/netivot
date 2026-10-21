@@ -67,6 +67,9 @@ class StartWorkflowUseCase(
         )
 
         val persisted = executionRepository.create(execution, initialEvent)
+        if (persisted.id != execution.id) {
+            return StartWorkflowResult(execution = persisted, isIdempotentReplay = true)
+        }
         val resultExecution = sagaEngine.runFromCurrentState(persisted, definition)
         return StartWorkflowResult(execution = resultExecution, isIdempotentReplay = false)
     }
