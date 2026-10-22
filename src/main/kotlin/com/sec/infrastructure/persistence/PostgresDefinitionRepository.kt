@@ -1,6 +1,8 @@
 package com.sec.infrastructure.persistence
 
+import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowDefinition
+import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowDefinitionConflictException
 import com.sec.domain.port.DefinitionRepository
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,7 @@ class PostgresDefinitionRepository(
                         ON CONFLICT (name, version) DO NOTHING
                         """.trimIndent()
                     ).use { ps ->
-                        ps.setObject(1, UUID.randomUUID())
+                        ps.setObject(1, UuidV7.generate())
                         ps.setString(2, definition.name)
                         ps.setString(3, definition.version)
                         ps.setString(4, definition.checksumSha256)

@@ -209,6 +209,24 @@ class SagaEngine(
         )
     }
 
+    suspend fun recoverStuck(
+        execution: Execution,
+        definition: WorkflowDefinition
+    ): Execution {
+        if (execution.status.isTerminal() || execution.status == ExecutionStatus.WAITING_ASYNC) {
+            return execution
+        }
+        logger.warn(
+            "Recovering stuck executionId={} status={} state={}",
+            execution.id, execution.status, execution.currentState
+        )
+        return compensationEngine.compensate(
+            execution = execution,
+            definition = definition,
+            reason = "Recovered stuck execution from status '${execution.status}' in state '${execution.currentState}'"
+        )
+    }
+
     private suspend fun executeStepActionIfPresent(
         execution: Execution,
         node: StateNode,

@@ -21,4 +21,5 @@ interface ExecutionRepository {
     ): Execution
     suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean
     suspend fun claimExpiredExecutions(limit: Int = 50): List<Execution>
+    suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int = 50): List<Execution>
 }

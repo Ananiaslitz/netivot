@@ -5,6 +5,7 @@ import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.OptimisticLockException
+import com.sec.domain.model.UuidV7
 import com.sec.domain.port.ExecutionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -198,7 +199,7 @@ class PostgresExecutionRepository(
                     ps.setTimestamp(5, Timestamp.from(now))
                     ps.setObject(6, execution.id)
                     ps.setLong(7, execution.version)
-                    ps.setObject(8, UUID.randomUUID())
+                    ps.setObject(8, UuidV7.generate())
                     ps.setString(9, stateName)
                     ps.setString(10, eventType.name)
                     ps.setObject(11, toJsonb(payload))
@@ -283,6 +284,59 @@ class PostgresExecutionRepository(
                     it.copy(
                         status = ExecutionStatus.RUNNING,
                         timeoutAt = null,
+                        version = it.version + 1,
+                        updatedAt = now
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int): List<Execution> {
+        return withContext(Dispatchers.IO) {
+            inTransaction { conn ->
+                val claimed = conn.prepareStatement(
+                    """
+                    SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
+                           current_state, status, context_data::text AS context_json, timeout_at, trace_id,
+                           version, created_at, updated_at
+                    FROM workflow_executions
+                    WHERE status IN ('RUNNING', 'COMPENSATING')
+                      AND updated_at <= NOW() - (? * INTERVAL '1 millisecond')
+                    ORDER BY updated_at ASC
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT ?
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setLong(1, staleThresholdMs)
+                    ps.setInt(2, limit)
+                    ps.executeQuery().use { rs ->
+                        buildList {
+                            while (rs.next()) add(rs.toExecution())
+                        }
+                    }
+                }
+
+                val now = Instant.now()
+                if (claimed.isNotEmpty()) {
+                    conn.prepareStatement(
+                        """
+                        UPDATE workflow_executions
+                        SET version = version + 1, updated_at = ?
+                        WHERE id = ?
+                        """.trimIndent()
+                    ).use { ps ->
+                        for (exec in claimed) {
+                            ps.setTimestamp(1, Timestamp.from(now))
+                            ps.setObject(2, exec.id)
+                            ps.addBatch()
+                        }
+                        ps.executeBatch()
+                    }
+                }
+
+                claimed.map {
+                    it.copy(
                         version = it.version + 1,
                         updatedAt = now
                     )
