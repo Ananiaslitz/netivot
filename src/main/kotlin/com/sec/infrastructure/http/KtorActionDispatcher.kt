@@ -102,6 +102,9 @@ class KtorActionDispatcher(
                         header("X-Execution-Id", executionId.toString())
                         if (!traceId.isNullOrBlank()) {
                             header("X-Trace-Id", traceId)
+                            if (W3C_TRACEPARENT_REGEX.matches(traceId)) {
+                                header("traceparent", traceId)
+                            }
                         }
                         GlobalOpenTelemetry.getPropagators().textMapPropagator.inject(
                             Context.current(),
@@ -174,6 +177,8 @@ class KtorActionDispatcher(
     }
 
     companion object {
+        private val W3C_TRACEPARENT_REGEX = Regex("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
+
         fun defaultHttpClient(): HttpClient = HttpClient(CIO) {
             install(ContentNegotiation) {
                 json(Json { ignoreUnknownKeys = true })

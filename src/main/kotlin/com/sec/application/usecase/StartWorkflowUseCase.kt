@@ -5,12 +5,14 @@ import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
-import java.util.UUID
 
 data class StartWorkflowResult(
     val execution: Execution,
@@ -20,7 +22,8 @@ data class StartWorkflowResult(
 class StartWorkflowUseCase(
     private val definitionRepository: DefinitionRepository,
     private val executionRepository: ExecutionRepository,
-    private val sagaEngine: SagaEngine
+    private val sagaEngine: SagaEngine,
+    private val executionSemaphore: Semaphore = Semaphore(64)
 ) {
     suspend fun execute(
         workflowName: String,
@@ -38,8 +41,8 @@ class StartWorkflowUseCase(
             ?: throw WorkflowNotFoundException("Workflow '$workflowName' is not registered")
 
         val now = Instant.now()
-        val executionId = UUID.randomUUID()
-        val resolvedCorrelationId = correlationId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val executionId = UuidV7.generate()
+        val resolvedCorrelationId = correlationId?.takeIf { it.isNotBlank() } ?: UuidV7.generate().toString()
 
         val execution = Execution(
             id = executionId,
@@ -57,7 +60,7 @@ class StartWorkflowUseCase(
         )
 
         val initialEvent = ExecutionEvent(
-            id = UUID.randomUUID(),
+            id = UuidV7.generate(),
             executionId = executionId,
             sequenceNum = 1,
             stateName = definition.initialState,
@@ -70,7 +73,9 @@ class StartWorkflowUseCase(
         if (persisted.id != execution.id) {
             return StartWorkflowResult(execution = persisted, isIdempotentReplay = true)
         }
-        val resultExecution = sagaEngine.runFromCurrentState(persisted, definition)
+        val resultExecution = executionSemaphore.withPermit {
+            sagaEngine.runFromCurrentState(persisted, definition)
+        }
         return StartWorkflowResult(execution = resultExecution, isIdempotentReplay = false)
     }
 }

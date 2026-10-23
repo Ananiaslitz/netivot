@@ -6,12 +6,15 @@ import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 
 class ResumeAsyncWorkflowUseCase(
     private val definitionRepository: DefinitionRepository,
     private val executionRepository: ExecutionRepository,
-    private val sagaEngine: SagaEngine
+    private val sagaEngine: SagaEngine,
+    private val executionSemaphore: Semaphore = Semaphore(64)
 ) {
     suspend fun execute(
         correlationId: String,
@@ -36,6 +39,8 @@ class ResumeAsyncWorkflowUseCase(
             "Workflow '${execution.workflowName}' version '${execution.workflowVersion}' not found"
         )
 
-        return sagaEngine.resume(execution, definition, event, data)
+        return executionSemaphore.withPermit {
+            sagaEngine.resume(execution, definition, event, data)
+        }
     }
 }
