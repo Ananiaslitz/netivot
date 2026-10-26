@@ -75,7 +75,7 @@ class SagaCoordinatorE2ETest {
         stubDefaultHappyEndpoints()
     }
 
-    private fun testSettings(startWorker: Boolean = false): AppSettings {
+    private fun testSettings(startWorker: Boolean = false, startReaper: Boolean = false): AppSettings {
         val baseUrl = wireMock.baseUrl()
         return AppSettings(
             dbConfig = DatabaseConfig(
@@ -84,12 +84,15 @@ class SagaCoordinatorE2ETest {
                 password = postgres.password
             ),
             timeoutPollIntervalMs = 150L,
+            reaperPollIntervalMs = 150L,
+            reaperStaleThresholdMs = 1_000L,
             envOverrides = mapOf(
                 "LEDGER_BASE_URL" to baseUrl,
                 "SPI_BASE_URL" to baseUrl,
                 "PIX_CORE_BASE_URL" to baseUrl
             ),
-            startTimeoutWorker = startWorker
+            startTimeoutWorker = startWorker,
+            startReaperWorker = startReaper
         )
     }
 
@@ -312,5 +315,57 @@ class SagaCoordinatorE2ETest {
         val metricsResp = client.get("/metrics")
         assertEquals(HttpStatusCode.OK, metricsResp.status)
         assertTrue(metricsResp.bodyAsText().contains("ktor_http_server_requests"))
+    }
+
+    @Test
+    fun `reaper worker recovers stuck RUNNING execution and triggers LIFO compensation`() = testApplication {
+        val settings = testSettings(startWorker = false, startReaper = true)
+        application {
+            secModule(settings)
+        }
+
+        val idempotencyKey = "idem-${UUID.randomUUID()}"
+        val startResponse = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", idempotencyKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 750.0, "pix_key": "crash@example.com"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResponse.status)
+        val started = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResponse.bodyAsText())
+
+        // Simulate a node crash leaving the execution stuck in RUNNING with stale updated_at
+        val ds = FlywayConfig.createDataSource(settings.dbConfig)
+        ds.use {
+            it.connection.use { conn ->
+                conn.prepareStatement(
+                    """
+                    UPDATE workflow_executions
+                    SET status = 'RUNNING', timeout_at = NULL, updated_at = NOW() - INTERVAL '10 seconds'
+                    WHERE id = ?
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setObject(1, UUID.fromString(started.executionId))
+                    ps.executeUpdate()
+                }
+            }
+        }
+
+        var recovered: ExecutionDetailsResponse? = null
+        for (attempt in 1..30) {
+            val resp = client.get("/v1/executions/${started.executionId}")
+            val details = json.decodeFromString(ExecutionDetailsResponse.serializer(), resp.bodyAsText())
+            if (details.execution.status == ExecutionStatus.COMPENSATED) {
+                recovered = details
+                break
+            }
+            delay(150L)
+        }
+
+        requireNotNull(recovered) { "ReaperWorker did not recover stuck execution in time" }
+        assertEquals(ExecutionStatus.COMPENSATED, recovered.execution.status)
+        wireMock.verify(
+            postRequestedFor(urlEqualTo("/ledger/holds/release"))
+                .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS:compensate"))
+        )
     }
 }
