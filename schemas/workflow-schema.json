@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ktor-sec.dev/schemas/workflow-schema.json",
+  "title": "ktor-sec Workflow Definition",
+  "description": "Declarative Saga state machine definition for ktor-sec.",
+  "type": "object",
+  "required": ["name", "version", "initial_state", "states"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique workflow name (e.g. pix-cashout)."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Semantic version of the workflow definition (e.g. 1.0.0)."
+    },
+    "initial_state": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the entry state in the states map."
+    },
+    "states": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/StateNode"
+      }
+    }
+  },
+  "$defs": {
+    "ActionSpec": {
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"],
+          "default": "POST"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target HTTP URL. Supports ${ENV_VAR} placeholders."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5000
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "Transition": {
+      "type": "object",
+      "required": ["target"],
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "type": "string",
+          "description": "CEL boolean expression evaluated against payload.<field>."
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target state name or COMPENSATE."
+        }
+      }
+    },
+    "StateNode": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["task", "async_wait", "end"]
+        },
+        "action": {
+          "$ref": "#/$defs/ActionSpec"
+        },
+        "compensation": {
+          "$ref": "#/$defs/ActionSpec"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Required for async_wait states."
+        },
+        "on_timeout": {
+          "type": "string",
+          "description": "Target state or COMPENSATE when async_wait expires."
+        },
+        "terminal_status": {
+          "type": "string",
+          "enum": ["COMPLETED", "FAILED"]
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Transition"
+          }
+        }
+      }
+    }
+  }
+}
