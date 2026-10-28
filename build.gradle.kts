@@ -88,3 +88,11 @@ tasks.test {
         showStandardStreams = true
     }
 }
+
+tasks.register<JavaExec>("validateWorkflows") {
+    group = "verification"
+    description = "Validates all workflow YAML definitions offline using WorkflowCli"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.sec.cli.WorkflowCliKt")
+    args("validate", "src/main/resources/workflows")
+}
