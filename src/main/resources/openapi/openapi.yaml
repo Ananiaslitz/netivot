@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  title: ktor-sec (Saga Execution Coordinator)
+  version: 1.0.0
+  description: >
+    High-concurrency, PostgreSQL-backed Saga Execution Coordinator driven by declarative YAML state machines and CEL.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service is healthy
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Prometheus text exposition format
+  /v1/workflows:
+    get:
+      summary: List loaded workflow definitions
+      responses:
+        "200":
+          description: List of loaded workflows, versions, and states
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkflowSummary"
+  /v1/workflows/{workflowName}/executions:
+    post:
+      summary: Start a saga execution (idempotent)
+      parameters:
+        - name: workflowName
+          in: path
+          required: true
+          schema:
+            type: string
+            example: pix-cashout
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-Trace-Id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+            example:
+              amount: 250.0
+              pix_key: user@example.com
+      responses:
+        "200":
+          description: Completed immediately or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionSnapshot"
+        "202":
+          description: Paused in async_wait state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionSnapshot"
+        "400":
+          description: Missing Idempotency-Key or invalid payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workflow not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workflows/resume/{correlationId}:
+    post:
+      summary: Resume an execution paused in WAITING_ASYNC
+      parameters:
+        - name: correlationId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResumeRequest"
+      responses:
+        "200":
+          description: Execution resumed and updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionSnapshot"
+        "404":
+          description: Execution not found
+        "409":
+          description: Invalid execution state or optimistic lock conflict
+  /v1/executions/{executionId}:
+    get:
+      summary: Get execution snapshot and ordered event trail
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Execution snapshot with ordered workflow_events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionDetails"
+        "404":
+          description: Execution not found
+components:
+  schemas:
+    ResumeRequest:
+      type: object
+      required: [event]
+      properties:
+        event:
+          type: string
+          example: SPI_CONFIRMED
+        data:
+          type: object
+          additionalProperties: true
+    ExecutionSnapshot:
+      type: object
+      properties:
+        execution_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        workflow_version: { type: string }
+        idempotency_key: { type: string }
+        correlation_id: { type: string }
+        current_state: { type: string }
+        status:
+          type: string
+          enum: [RUNNING, WAITING_ASYNC, COMPLETED, FAILED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED]
+        context_data: { type: object, additionalProperties: true }
+        timeout_at: { type: string, nullable: true }
+        trace_id: { type: string, nullable: true }
+        version: { type: integer, format: int64 }
+        created_at: { type: string }
+        updated_at: { type: string }
+    ExecutionEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sequence_num: { type: integer }
+        state_name: { type: string }
+        event_type: { type: string }
+        payload: { type: object, additionalProperties: true }
+        created_at: { type: string }
+    ExecutionDetails:
+      type: object
+      properties:
+        execution:
+          $ref: "#/components/schemas/ExecutionSnapshot"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExecutionEvent"
+    WorkflowSummary:
+      type: object
+      properties:
+        name: { type: string }
+        version: { type: string }
+        initial_state: { type: string }
+        checksum_sha256: { type: string }
+        states:
+          type: array
+          items:
+            type: object
+    ErrorResponse:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }

@@ -18,6 +18,7 @@ import com.sec.infrastructure.worker.ReaperWorker
 import com.sec.infrastructure.worker.TimeoutSchedulerWorker
 import com.sec.infrastructure.yaml.YamlWorkflowLoader
 import com.sec.interfaces.rest.configureGlobalErrorHandling
+import com.sec.interfaces.rest.docsRoutes
 import com.sec.interfaces.rest.executionQueryRoutes
 import com.sec.interfaces.rest.workflowRoutes
 import io.ktor.http.HttpStatusCode
@@ -158,6 +159,7 @@ fun Application.secModule(
         get("/metrics") {
             call.respondText(prometheusRegistry.scrape())
         }
+        docsRoutes()
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson)
         executionQueryRoutes(executionRepository)
     }
