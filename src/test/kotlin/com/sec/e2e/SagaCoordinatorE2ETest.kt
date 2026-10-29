@@ -315,6 +315,14 @@ class SagaCoordinatorE2ETest {
         val metricsResp = client.get("/metrics")
         assertEquals(HttpStatusCode.OK, metricsResp.status)
         assertTrue(metricsResp.bodyAsText().contains("ktor_http_server_requests"))
+
+        val openApiResp = client.get("/openapi.yaml")
+        assertEquals(HttpStatusCode.OK, openApiResp.status)
+        assertTrue(openApiResp.bodyAsText().contains("openapi: 3.1.0"))
+
+        val docsResp = client.get("/docs")
+        assertEquals(HttpStatusCode.OK, docsResp.status)
+        assertTrue(docsResp.bodyAsText().contains("SwaggerUIBundle"))
     }
 
     @Test
