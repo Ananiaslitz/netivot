@@ -6,7 +6,7 @@ import com.sec.domain.model.WorkflowDefinitionConflictException
 import com.sec.domain.port.DefinitionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.UUID
+import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import javax.sql.DataSource
 
@@ -14,8 +14,34 @@ class PostgresDefinitionRepository(
     private val dataSource: DataSource
 ) : DefinitionRepository {
 
+    private val logger = LoggerFactory.getLogger(PostgresDefinitionRepository::class.java)
     private val byNameVersion = ConcurrentHashMap<String, WorkflowDefinition>()
     private val latestByName = ConcurrentHashMap<String, WorkflowDefinition>()
+
+    override suspend fun loadPersistedVersions(parser: (String) -> WorkflowDefinition) {
+        val rawYamls = withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    "SELECT yaml_content FROM workflow_definitions ORDER BY created_at ASC"
+                ).use { ps ->
+                    ps.executeQuery().use { rs ->
+                        buildList {
+                            while (rs.next()) add(rs.getString("yaml_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (raw in rawYamls) {
+            runCatching {
+                val def = parser(raw)
+                registerInMemory(def)
+            }.onFailure { err ->
+                logger.warn("Skipping persisted workflow version that failed parse: {}", err.message)
+            }
+        }
+    }
 
     override suspend fun upsertAndVerify(definition: WorkflowDefinition) {
         withContext(Dispatchers.IO) {
@@ -65,8 +91,7 @@ class PostgresDefinitionRepository(
             }
         }
 
-        byNameVersion["${definition.name}:${definition.version}"] = definition
-        latestByName[definition.name] = definition
+        registerInMemory(definition)
     }
 
     override suspend fun findLatest(name: String): WorkflowDefinition? = latestByName[name]
@@ -76,4 +101,27 @@ class PostgresDefinitionRepository(
 
     override suspend fun findAllLatest(): List<WorkflowDefinition> =
         latestByName.values.sortedBy { it.name }
+
+    private fun registerInMemory(definition: WorkflowDefinition) {
+        byNameVersion["${definition.name}:${definition.version}"] = definition
+        latestByName.compute(definition.name) { _, current ->
+            if (current == null || compareSemVer(definition.version, current.version) >= 0) {
+                definition
+            } else {
+                current
+            }
+        }
+    }
+
+    internal fun compareSemVer(a: String, b: String): Int {
+        val partsA = a.removePrefix("v").split(".", "-").map { it.toIntOrNull() ?: 0 }
+        val partsB = b.removePrefix("v").split(".", "-").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(partsA.size, partsB.size)
+        for (i in 0 until maxLen) {
+            val va = partsA.getOrElse(i) { 0 }
+            val vb = partsB.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return a.compareTo(b)
+    }
 }
