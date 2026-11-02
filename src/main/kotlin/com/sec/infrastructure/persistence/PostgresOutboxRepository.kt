@@ -1,0 +1,117 @@
+package com.sec.infrastructure.persistence
+
+import com.sec.domain.model.EventType
+import com.sec.domain.model.OutboxMessage
+import com.sec.domain.model.OutboxStatus
+import com.sec.domain.port.OutboxRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import java.sql.Timestamp
+import java.time.Instant
+import java.util.UUID
+import javax.sql.DataSource
+
+class PostgresOutboxRepository(
+    private val dataSource: DataSource,
+    private val json: Json = Json { ignoreUnknownKeys = true }
+) : OutboxRepository {
+
+    override suspend fun claimPending(limit: Int): List<OutboxMessage> {
+        return withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                val prev = conn.autoCommit
+                conn.autoCommit = false
+                try {
+                    val claimed = conn.prepareStatement(
+                        """
+                        SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
+                        FROM workflow_outbox
+                        WHERE status = 'PENDING'
+                        ORDER BY created_at ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT ?
+                        """.trimIndent()
+                    ).use { ps ->
+                        ps.setInt(1, limit)
+                        ps.executeQuery().use { rs ->
+                            buildList {
+                                while (rs.next()) {
+                                    add(
+                                        OutboxMessage(
+                                            id = rs.getObject("id", UUID::class.java),
+                                            executionId = rs.getObject("execution_id", UUID::class.java),
+                                            eventType = EventType.valueOf(rs.getString("event_type")),
+                                            payload = json.decodeFromString(
+                                                JsonObject.serializer(),
+                                                rs.getString("payload_json") ?: "{}"
+                                            ),
+                                            status = OutboxStatus.valueOf(rs.getString("status")),
+                                            attempts = rs.getInt("attempts"),
+                                            createdAt = rs.getTimestamp("created_at").toInstant(),
+                                            publishedAt = rs.getTimestamp("published_at")?.toInstant()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (claimed.isNotEmpty()) {
+                        conn.prepareStatement(
+                            "UPDATE workflow_outbox SET status = 'PROCESSING' WHERE id = ?"
+                        ).use { ps ->
+                            for (msg in claimed) {
+                                ps.setObject(1, msg.id)
+                                ps.addBatch()
+                            }
+                            ps.executeBatch()
+                        }
+                    }
+
+                    conn.commit()
+                    claimed.map { it.copy(status = OutboxStatus.PROCESSING) }
+                } catch (e: Exception) {
+                    runCatching { conn.rollback() }
+                    throw e
+                } finally {
+                    runCatching { conn.autoCommit = prev }
+                }
+            }
+        }
+    }
+
+    override suspend fun markPublished(id: UUID) {
+        withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = ? WHERE id = ?"
+                ).use { ps ->
+                    ps.setTimestamp(1, Timestamp.from(Instant.now()))
+                    ps.setObject(2, id)
+                    ps.executeUpdate()
+                }
+            }
+        }
+    }
+
+    override suspend fun markFailedAttempt(id: UUID, maxAttempts: Int) {
+        withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    """
+                    UPDATE workflow_outbox
+                    SET attempts = attempts + 1,
+                        status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
+                    WHERE id = ?
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setInt(1, maxAttempts)
+                    ps.setObject(2, id)
+                    ps.executeUpdate()
+                }
+            }
+        }
+    }
+}
