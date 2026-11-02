@@ -34,6 +34,7 @@ data class YamlTransitionDto(
 data class YamlStateDto(
     val type: String,
     val action: YamlActionDto? = null,
+    val branches: List<YamlActionDto> = emptyList(),
     val compensation: YamlActionDto? = null,
     @SerialName("timeout_ms")
     val timeoutMs: Long? = null,
@@ -110,6 +111,7 @@ class YamlWorkflowLoader(
             val stateType = when (stateDto.type.lowercase()) {
                 "task" -> StateType.TASK
                 "async_wait" -> StateType.ASYNC_WAIT
+                "parallel" -> StateType.PARALLEL
                 "end" -> StateType.END
                 else -> throw WorkflowValidationException(
                     "Unknown state type '${stateDto.type}' in state '$stateName' of workflow '${dto.name}'"
@@ -129,6 +131,7 @@ class YamlWorkflowLoader(
                 name = stateName,
                 type = stateType,
                 action = stateDto.action?.toDomain(),
+                branches = stateDto.branches.map { it.toDomain() },
                 compensation = stateDto.compensation?.toDomain(),
                 timeoutMs = stateDto.timeoutMs,
                 onTimeout = stateDto.onTimeout,

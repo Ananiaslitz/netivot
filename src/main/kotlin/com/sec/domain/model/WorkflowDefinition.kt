@@ -3,6 +3,7 @@ package com.sec.domain.model
 enum class StateType {
     TASK,
     ASYNC_WAIT,
+    PARALLEL,
     END
 }
 
@@ -22,6 +23,7 @@ data class StateNode(
     val name: String,
     val type: StateType,
     val action: ActionSpec? = null,
+    val branches: List<ActionSpec> = emptyList(),
     val compensation: ActionSpec? = null,
     val timeoutMs: Long? = null,
     val onTimeout: String? = null,

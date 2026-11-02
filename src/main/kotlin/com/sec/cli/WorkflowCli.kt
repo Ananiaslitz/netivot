@@ -44,6 +44,7 @@ object WorkflowCli {
         for ((name, node) in definition.states) {
             val shape = when (node.type) {
                 StateType.TASK -> "$name[\"$name (task)\"]"
+                StateType.PARALLEL -> "$name{{\"$name (parallel)\"}}"
                 StateType.ASYNC_WAIT -> "$name([\"$name (async_wait)\"])"
                 StateType.END -> "$name(((\"$name (end)\")))"
             }

@@ -11,6 +11,9 @@ import com.sec.domain.model.WorkflowValidationException
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.ExecutionRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -76,6 +79,30 @@ class SagaEngine(
                             "No transition condition matched in state '${node.name}'"
                         } else {
                             "Transitioned to COMPENSATE from state '${node.name}'"
+                        }
+                        return compensationEngine.compensate(current, definition, reason)
+                    }
+
+                    current = current.copy(
+                        currentState = target,
+                        updatedAt = Instant.now()
+                    )
+                }
+
+                StateType.PARALLEL -> {
+                    current = executeParallelBranches(current, node, definition)
+                        ?: return executionRepository.findById(current.id) ?: current
+
+                    if (current.status.isTerminal() || current.status == ExecutionStatus.COMPENSATING) {
+                        return current
+                    }
+
+                    val target = resolveNextTarget(node, current.contextData)
+                    if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+                        val reason = if (target == null) {
+                            "No transition condition matched in parallel state '${node.name}'"
+                        } else {
+                            "Transitioned to COMPENSATE from parallel state '${node.name}'"
                         }
                         return compensationEngine.compensate(current, definition, reason)
                     }
@@ -224,6 +251,63 @@ class SagaEngine(
             execution = execution,
             definition = definition,
             reason = "Recovered stuck execution from status '${execution.status}' in state '${execution.currentState}'"
+        )
+    }
+
+    private suspend fun executeParallelBranches(
+        execution: Execution,
+        node: StateNode,
+        definition: WorkflowDefinition
+    ): Execution? {
+        val results = coroutineScope {
+            node.branches.mapIndexed { idx, branch ->
+                async {
+                    actionDispatcher.dispatch(
+                        action = branch,
+                        executionId = execution.id,
+                        idempotencyKey = "${execution.id}:${node.name}:branch-$idx",
+                        traceId = execution.traceId,
+                        payload = execution.contextData
+                    )
+                }
+            }.awaitAll()
+        }
+
+        val firstFailure = results.filterIsInstance<ActionResult.Failure>().firstOrNull()
+        if (firstFailure != null) {
+            val failurePayload = buildJsonObject {
+                put("error", JsonPrimitive(firstFailure.errorMessage))
+                firstFailure.statusCode?.let { put("status_code", JsonPrimitive(it)) }
+            }
+            val failed = executionRepository.updateAndAppendEvent(
+                execution = execution.copy(updatedAt = Instant.now()),
+                stateName = node.name,
+                eventType = EventType.STEP_FAILED,
+                payload = failurePayload
+            )
+            compensationEngine.compensate(
+                execution = failed,
+                definition = definition,
+                reason = "Parallel branch in '${node.name}' failed: ${firstFailure.errorMessage}"
+            )
+            return null
+        }
+
+        var mergedContext = execution.contextData
+        var aggregatedOverlay = JsonObject(emptyMap())
+        for (success in results.filterIsInstance<ActionResult.Success>()) {
+            mergedContext = JsonMerge.merge(mergedContext, success.body)
+            aggregatedOverlay = JsonMerge.merge(aggregatedOverlay, success.body)
+        }
+
+        return executionRepository.updateAndAppendEvent(
+            execution = execution.copy(
+                contextData = mergedContext,
+                updatedAt = Instant.now()
+            ),
+            stateName = node.name,
+            eventType = EventType.STEP_OK,
+            payload = aggregatedOverlay
         )
     }
 

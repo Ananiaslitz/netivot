@@ -81,10 +81,16 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["task", "async_wait", "end"]
+          "enum": ["task", "async_wait", "parallel", "end"]
         },
         "action": {
           "$ref": "#/$defs/ActionSpec"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActionSpec"
+          }
         },
         "compensation": {
           "$ref": "#/$defs/ActionSpec"

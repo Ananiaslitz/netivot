@@ -53,9 +53,14 @@ class GraphValidator(
                 }
             }
 
-            if (node.type == StateType.TASK && node.transitions.isEmpty()) {
+            if ((node.type == StateType.TASK || node.type == StateType.PARALLEL) && node.transitions.isEmpty()) {
                 throw WorkflowValidationException(
-                    "Workflow '${definition.name}' task state '$stateName' must have at least one transition"
+                    "Workflow '${definition.name}' state '$stateName' must have at least one transition"
+                )
+            }
+            if (node.type == StateType.PARALLEL && node.branches.isEmpty()) {
+                throw WorkflowValidationException(
+                    "Workflow '${definition.name}' parallel state '$stateName' must define at least one branch"
                 )
             }
 
@@ -134,7 +139,7 @@ class GraphValidator(
         for (startState in definition.states.keys) {
             if (visitStates[startState] != VisitState.UNVISITED) continue
             val startNode = definition.states[startState] ?: continue
-            if (startNode.type != StateType.TASK) {
+            if (startNode.type != StateType.TASK && startNode.type != StateType.PARALLEL) {
                 visitStates[startState] = VisitState.VISITED
                 continue
             }
@@ -155,7 +160,7 @@ class GraphValidator(
                 val target = currentNode.transitions[edgeIndex].target
                 if (target == WorkflowDefinition.COMPENSATE_TARGET) continue
                 val targetNode = definition.states[target] ?: continue
-                if (targetNode.type != StateType.TASK) continue
+                if (targetNode.type != StateType.TASK && targetNode.type != StateType.PARALLEL) continue
 
                 when (visitStates[target]) {
                     VisitState.VISITING -> throw WorkflowValidationException(
