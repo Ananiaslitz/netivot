@@ -30,7 +30,8 @@ class StartWorkflowUseCase(
         idempotencyKey: String,
         correlationId: String?,
         initialPayload: JsonObject,
-        traceId: String?
+        traceId: String?,
+        tenantId: String = "default"
     ): StartWorkflowResult {
         val existing = executionRepository.findByIdempotencyKey(idempotencyKey)
         if (existing != null) {
@@ -55,6 +56,7 @@ class StartWorkflowUseCase(
             contextData = initialPayload,
             timeoutAt = null,
             traceId = traceId,
+            tenantId = tenantId,
             createdAt = now,
             updatedAt = now
         )

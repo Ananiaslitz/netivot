@@ -4,6 +4,7 @@ import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
 import com.sec.application.usecase.StartWorkflowUseCase
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.port.DefinitionRepository
+import com.sec.infrastructure.security.AuthPrincipalKey
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
@@ -37,6 +38,9 @@ fun Route.workflowRoutes(
                 ?: throw IllegalArgumentException("Header 'Idempotency-Key' is required")
 
             val correlationId = call.request.header("X-Correlation-Id")?.takeIf { it.isNotBlank() }
+            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+                ?: "default"
             val traceId = call.request.header("X-Trace-Id")?.takeIf { it.isNotBlank() }
                 ?: call.request.header("traceparent")?.takeIf { it.isNotBlank() }
                 ?: UUID.randomUUID().toString()
@@ -53,7 +57,8 @@ fun Route.workflowRoutes(
                 idempotencyKey = idempotencyKey,
                 correlationId = correlationId,
                 initialPayload = payload,
-                traceId = traceId
+                traceId = traceId,
+                tenantId = tenantId
             )
 
             val httpStatus = when {
@@ -69,12 +74,15 @@ fun Route.workflowRoutes(
                 ?: throw IllegalArgumentException("Missing correlationId path parameter")
 
             val idempotencyKey = call.request.header("Idempotency-Key")?.takeIf { it.isNotBlank() }
+            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
             val request = call.receive<ResumeRequest>()
             val updated = resumeAsyncWorkflowUseCase.execute(
                 correlationId = correlationId,
                 event = request.event,
                 data = request.data,
-                idempotencyKey = idempotencyKey
+                idempotencyKey = idempotencyKey,
+                tenantId = tenantId
             )
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
         }

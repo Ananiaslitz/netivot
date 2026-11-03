@@ -2,7 +2,9 @@ package com.sec.interfaces.rest
 
 import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.port.ExecutionRepository
+import com.sec.infrastructure.security.AuthPrincipalKey
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -23,6 +25,12 @@ fun Route.executionQueryRoutes(
 
             val execution = executionRepository.findById(executionId)
                 ?: throw ExecutionNotFoundException("Execution '$executionId' not found")
+
+            val requestedTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (requestedTenant != null && execution.tenantId != requestedTenant) {
+                throw ExecutionNotFoundException("Execution '$executionId' not found")
+            }
 
             val events = executionRepository.findEvents(executionId)
 

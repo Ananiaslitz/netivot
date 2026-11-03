@@ -20,10 +20,15 @@ class ResumeAsyncWorkflowUseCase(
         correlationId: String,
         event: String,
         data: JsonObject,
-        idempotencyKey: String? = null
+        idempotencyKey: String? = null,
+        tenantId: String? = null
     ): Execution {
         val execution = executionRepository.findByCorrelationId(correlationId)
             ?: throw ExecutionNotFoundException("Execution with correlationId '$correlationId' not found")
+
+        if (tenantId != null && execution.tenantId != tenantId) {
+            throw ExecutionNotFoundException("Execution with correlationId '$correlationId' not found")
+        }
 
         if (!idempotencyKey.isNullOrBlank()) {
             val isNew = executionRepository.tryRecordResumeIdempotency(idempotencyKey, execution.id)
