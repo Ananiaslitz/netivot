@@ -22,4 +22,11 @@ interface ExecutionRepository {
     suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean
     suspend fun claimExpiredExecutions(limit: Int = 50): List<Execution>
     suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int = 50): List<Execution>
+    suspend fun listExecutions(
+        status: com.sec.domain.model.ExecutionStatus? = null,
+        workflowName: String? = null,
+        tenantId: String? = null,
+        limit: Int = 50
+    ): List<Execution>
+    suspend fun deleteExpiredTerminalExecutions(olderThanDays: Int, batchSize: Int = 500): Int
 }

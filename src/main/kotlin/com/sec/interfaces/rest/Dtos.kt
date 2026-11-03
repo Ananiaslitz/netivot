@@ -36,6 +36,8 @@ data class ExecutionSnapshotResponse(
     val timeoutAt: String? = null,
     @SerialName("trace_id")
     val traceId: String? = null,
+    @SerialName("tenant_id")
+    val tenantId: String = "default",
     val version: Long = 1L,
     @SerialName("created_at")
     val createdAt: String,
@@ -100,6 +102,7 @@ fun Execution.toSnapshotResponse(): ExecutionSnapshotResponse = ExecutionSnapsho
     contextData = contextData,
     timeoutAt = timeoutAt?.toString(),
     traceId = traceId,
+    tenantId = tenantId,
     version = version,
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString()
