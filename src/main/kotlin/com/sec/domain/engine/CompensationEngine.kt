@@ -14,7 +14,8 @@ import java.time.Instant
 
 class CompensationEngine(
     private val executionRepository: ExecutionRepository,
-    private val actionDispatcher: ActionDispatcherPort
+    private val actionDispatcher: ActionDispatcherPort,
+    private val metrics: SagaMetrics = SagaMetrics()
 ) {
     private val logger = LoggerFactory.getLogger(CompensationEngine::class.java)
 
@@ -82,6 +83,7 @@ class CompensationEngine(
                         "Compensation failed for executionId={} state={} error={}",
                         execution.id, stepEvent.stateName, result.errorMessage
                     )
+                    metrics.recordCompensation(definition.name, ExecutionStatus.COMPENSATION_FAILED.name)
                     return executionRepository.updateAndAppendEvent(
                         execution = current.copy(
                             status = ExecutionStatus.COMPENSATION_FAILED,
@@ -95,6 +97,7 @@ class CompensationEngine(
             }
         }
 
+        metrics.recordCompensation(definition.name, ExecutionStatus.COMPENSATED.name)
         return executionRepository.updateAndAppendEvent(
             execution = current.copy(
                 status = ExecutionStatus.COMPENSATED,

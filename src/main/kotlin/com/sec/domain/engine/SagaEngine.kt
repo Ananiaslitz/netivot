@@ -24,7 +24,8 @@ class SagaEngine(
     private val executionRepository: ExecutionRepository,
     private val actionDispatcher: ActionDispatcherPort,
     private val conditionEvaluator: ConditionEvaluator,
-    private val compensationEngine: CompensationEngine
+    private val compensationEngine: CompensationEngine,
+    private val metrics: SagaMetrics = SagaMetrics()
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 
@@ -62,6 +63,7 @@ class SagaEngine(
                         "Workflow executionId={} reached terminal state={} status={}",
                         current.id, node.name, finalStatus
                     )
+                    metrics.recordExecutionFinished(definition.name, finalStatus.name)
                     return current
                 }
 
@@ -324,15 +326,16 @@ class SagaEngine(
         )
 
         val idempotencyKey = "${execution.id}:${node.name}"
-        return when (
-            val result = actionDispatcher.dispatch(
-                action = action,
-                executionId = execution.id,
-                idempotencyKey = idempotencyKey,
-                traceId = execution.traceId,
-                payload = execution.contextData
-            )
-        ) {
+        val startMs = System.currentTimeMillis()
+        val result = actionDispatcher.dispatch(
+            action = action,
+            executionId = execution.id,
+            idempotencyKey = idempotencyKey,
+            traceId = execution.traceId,
+            payload = execution.contextData
+        )
+        metrics.recordStepDuration(definition.name, node.name, System.currentTimeMillis() - startMs)
+        return when (result) {
             is ActionResult.Success -> {
                 val mergedContext = JsonMerge.merge(execution.contextData, result.body)
                 executionRepository.updateAndAppendEvent(

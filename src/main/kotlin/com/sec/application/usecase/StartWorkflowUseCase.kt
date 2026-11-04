@@ -1,6 +1,7 @@
 package com.sec.application.usecase
 
 import com.sec.domain.engine.SagaEngine
+import com.sec.domain.engine.SagaMetrics
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
@@ -23,7 +24,8 @@ class StartWorkflowUseCase(
     private val definitionRepository: DefinitionRepository,
     private val executionRepository: ExecutionRepository,
     private val sagaEngine: SagaEngine,
-    private val executionSemaphore: Semaphore = Semaphore(64)
+    private val executionSemaphore: Semaphore = Semaphore(64),
+    private val metrics: SagaMetrics = SagaMetrics()
 ) {
     suspend fun execute(
         workflowName: String,
@@ -75,6 +77,7 @@ class StartWorkflowUseCase(
         if (persisted.id != execution.id) {
             return StartWorkflowResult(execution = persisted, isIdempotentReplay = true)
         }
+        metrics.recordExecutionStarted(definition.name)
         val resultExecution = executionSemaphore.withPermit {
             sagaEngine.runFromCurrentState(persisted, definition)
         }

@@ -1,5 +1,6 @@
 package com.sec
 
+import com.sec.application.usecase.AdminOperationsUseCase
 import com.sec.application.usecase.ProcessStuckExecutionsUseCase
 import com.sec.application.usecase.ProcessTimeoutsUseCase
 import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
@@ -8,15 +9,25 @@ import com.sec.domain.engine.CompensationEngine
 import com.sec.domain.engine.ConditionEvaluator
 import com.sec.domain.engine.GraphValidator
 import com.sec.domain.engine.SagaEngine
+import com.sec.domain.engine.SagaMetrics
 import com.sec.domain.port.ActionDispatcherPort
+import com.sec.domain.port.OutboxDispatcherPort
 import com.sec.infrastructure.http.KtorActionDispatcher
+import com.sec.infrastructure.http.WebhookOutboxDispatcher
 import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
 import com.sec.infrastructure.persistence.PostgresDefinitionRepository
 import com.sec.infrastructure.persistence.PostgresExecutionRepository
+import com.sec.infrastructure.persistence.PostgresOutboxRepository
+import com.sec.infrastructure.security.AuthConfig
+import com.sec.infrastructure.security.SensitiveDataProtector
+import com.sec.infrastructure.security.configureJwtAuth
+import com.sec.infrastructure.worker.OutboxPublisherWorker
 import com.sec.infrastructure.worker.ReaperWorker
+import com.sec.infrastructure.worker.RetentionWorker
 import com.sec.infrastructure.worker.TimeoutSchedulerWorker
 import com.sec.infrastructure.yaml.YamlWorkflowLoader
+import com.sec.interfaces.rest.adminRoutes
 import com.sec.interfaces.rest.configureGlobalErrorHandling
 import com.sec.interfaces.rest.docsRoutes
 import com.sec.interfaces.rest.executionQueryRoutes
@@ -57,10 +68,16 @@ data class AppSettings(
     val timeoutPollIntervalMs: Long = System.getenv("TIMEOUT_POLL_INTERVAL_MS")?.toLongOrNull() ?: 500L,
     val reaperPollIntervalMs: Long = System.getenv("REAPER_POLL_INTERVAL_MS")?.toLongOrNull() ?: 5_000L,
     val reaperStaleThresholdMs: Long = System.getenv("REAPER_STALE_THRESHOLD_MS")?.toLongOrNull() ?: 60_000L,
+    val outboxPollIntervalMs: Long = System.getenv("OUTBOX_POLL_INTERVAL_MS")?.toLongOrNull() ?: 500L,
+    val retentionDays: Int = System.getenv("RETENTION_DAYS")?.toIntOrNull() ?: 90,
     val maxConcurrentExecutions: Int = System.getenv("MAX_CONCURRENT_EXECUTIONS")?.toIntOrNull() ?: 64,
+    val authConfig: AuthConfig = AuthConfig(),
+    val dataProtector: SensitiveDataProtector = SensitiveDataProtector.fromEnv(),
     val envOverrides: Map<String, String> = emptyMap(),
     val startTimeoutWorker: Boolean = true,
-    val startReaperWorker: Boolean = true
+    val startReaperWorker: Boolean = true,
+    val startOutboxWorker: Boolean = false,
+    val startRetentionWorker: Boolean = false
 )
 
 fun main() {
@@ -73,7 +90,8 @@ fun main() {
 fun Application.secModule(
     settings: AppSettings = AppSettings(),
     customDataSource: DataSource? = null,
-    customActionDispatcher: ActionDispatcherPort? = null
+    customActionDispatcher: ActionDispatcherPort? = null,
+    customOutboxDispatcher: OutboxDispatcherPort? = null
 ) {
     initOpenTelemetry()
 
@@ -83,6 +101,7 @@ fun Application.secModule(
     }
 
     val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    val sagaMetrics = SagaMetrics(prometheusRegistry)
 
     install(ContentNegotiation) {
         json(appJson)
@@ -97,12 +116,14 @@ fun Application.secModule(
         registry = prometheusRegistry
     }
     configureGlobalErrorHandling()
+    configureJwtAuth(settings.authConfig)
 
     val dataSource = customDataSource ?: FlywayConfig.createDataSource(settings.dbConfig)
     FlywayConfig.migrate(dataSource)
 
     val definitionRepository = PostgresDefinitionRepository(dataSource)
-    val executionRepository = PostgresExecutionRepository(dataSource, appJson)
+    val executionRepository = PostgresExecutionRepository(dataSource, appJson, settings.dataProtector)
+    val outboxRepository = PostgresOutboxRepository(dataSource, appJson)
 
     val conditionEvaluator = ConditionEvaluator()
     val graphValidator = GraphValidator(conditionEvaluator)
@@ -111,45 +132,41 @@ fun Application.secModule(
         envLookup = { key -> settings.envOverrides[key] ?: System.getenv(key) }
     )
 
-    // Load, validate, and verify checksums of all workflows before serving traffic
+    // Load historical versions from DB first, then load/verify bundled workflows
     val definitions = yamlLoader.loadFromClasspath("workflows")
     runBlocking {
+        definitionRepository.loadPersistedVersions { raw -> yamlLoader.parseAndValidate(raw) }
         definitions.forEach { definitionRepository.upsertAndVerify(it) }
     }
 
     val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson)
-    val compensationEngine = CompensationEngine(executionRepository, actionDispatcher)
-    val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine)
+    val outboxDispatcher = customOutboxDispatcher ?: WebhookOutboxDispatcher(json = appJson)
+
+    val compensationEngine = CompensationEngine(executionRepository, actionDispatcher, sagaMetrics)
+    val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine, sagaMetrics)
 
     val executionSemaphore = Semaphore(settings.maxConcurrentExecutions)
-    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore)
+    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, sagaMetrics)
     val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore)
     val processTimeoutsUseCase = ProcessTimeoutsUseCase(definitionRepository, executionRepository, sagaEngine)
     val processStuckExecutionsUseCase = ProcessStuckExecutionsUseCase(definitionRepository, executionRepository, sagaEngine)
+    val adminOperationsUseCase = AdminOperationsUseCase(definitionRepository, executionRepository, sagaEngine, compensationEngine)
 
-    val timeoutWorker = TimeoutSchedulerWorker(
-        processTimeoutsUseCase = processTimeoutsUseCase,
-        pollIntervalMs = settings.timeoutPollIntervalMs
-    )
-    val reaperWorker = ReaperWorker(
-        processStuckExecutionsUseCase = processStuckExecutionsUseCase,
-        pollIntervalMs = settings.reaperPollIntervalMs,
-        staleThresholdMs = settings.reaperStaleThresholdMs
-    )
+    val timeoutWorker = TimeoutSchedulerWorker(processTimeoutsUseCase, settings.timeoutPollIntervalMs)
+    val reaperWorker = ReaperWorker(processStuckExecutionsUseCase, settings.reaperPollIntervalMs, settings.reaperStaleThresholdMs)
+    val outboxWorker = OutboxPublisherWorker(outboxRepository, outboxDispatcher, settings.outboxPollIntervalMs)
+    val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays)
 
-    if (settings.startTimeoutWorker) {
-        monitor.subscribe(ApplicationStarted) {
-            timeoutWorker.start()
-        }
-    }
-    if (settings.startReaperWorker) {
-        monitor.subscribe(ApplicationStarted) {
-            reaperWorker.start()
-        }
-    }
+    if (settings.startTimeoutWorker) monitor.subscribe(ApplicationStarted) { timeoutWorker.start() }
+    if (settings.startReaperWorker) monitor.subscribe(ApplicationStarted) { reaperWorker.start() }
+    if (settings.startOutboxWorker) monitor.subscribe(ApplicationStarted) { outboxWorker.start() }
+    if (settings.startRetentionWorker) monitor.subscribe(ApplicationStarted) { retentionWorker.start() }
+
     monitor.subscribe(ApplicationStopping) {
         timeoutWorker.stop()
         reaperWorker.stop()
+        outboxWorker.stop()
+        retentionWorker.stop()
     }
 
     routing {
@@ -162,6 +179,7 @@ fun Application.secModule(
         docsRoutes()
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson)
         executionQueryRoutes(executionRepository)
+        adminRoutes(adminOperationsUseCase, definitionRepository, appJson)
     }
 }
 
