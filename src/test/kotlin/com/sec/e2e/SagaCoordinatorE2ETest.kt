@@ -11,8 +11,12 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import com.sec.AppSettings
 import com.sec.domain.model.EventType
 import com.sec.domain.model.ExecutionStatus
+import com.sec.infrastructure.http.WebhookOutboxDispatcher
 import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
+import com.sec.infrastructure.security.AuthConfig
+import com.sec.infrastructure.security.JwtVerifier
+import com.sec.infrastructure.security.SecRole
 import com.sec.interfaces.rest.ExecutionDetailsResponse
 import com.sec.interfaces.rest.ExecutionSnapshotResponse
 import com.sec.interfaces.rest.WorkflowSummaryResponse
@@ -323,6 +327,101 @@ class SagaCoordinatorE2ETest {
         val docsResp = client.get("/docs")
         assertEquals(HttpStatusCode.OK, docsResp.status)
         assertTrue(docsResp.bodyAsText().contains("SwaggerUIBundle"))
+    }
+
+    @Test
+    fun `admin console, force compensate, and transactional outbox delivery work end-to-end`() = testApplication {
+        wireMock.stubFor(
+            post(urlEqualTo("/outbox-webhook")).willReturn(aResponse().withStatus(200))
+        )
+
+        val settings = testSettings(startWorker = false, startReaper = false).copy(
+            startOutboxWorker = true,
+            outboxPollIntervalMs = 100L
+        )
+        application {
+            secModule(
+                settings = settings,
+                customOutboxDispatcher = WebhookOutboxDispatcher("${wireMock.baseUrl()}/outbox-webhook")
+            )
+        }
+
+        val adminHtml = client.get("/admin")
+        assertEquals(HttpStatusCode.OK, adminHtml.status)
+        assertTrue(adminHtml.bodyAsText().contains("ktor-sec Admin Console"))
+
+        val startResp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 300.0, "pix_key": "admin@example.com"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResp.status)
+        val started = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResp.bodyAsText())
+
+        // Admin Force Compensate
+        val compResp = client.post("/v1/admin/executions/${started.executionId}/compensate") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"reason": "Manual operator cancellation"}""")
+        }
+        assertEquals(HttpStatusCode.OK, compResp.status)
+        val compensated = json.decodeFromString(ExecutionSnapshotResponse.serializer(), compResp.bodyAsText())
+        assertEquals(ExecutionStatus.COMPENSATED, compensated.status)
+
+        // Wait briefly for OutboxPublisherWorker to deliver to WireMock /outbox-webhook
+        var outboxDelivered = false
+        for (i in 1..20) {
+            val count = wireMock.findAll(postRequestedFor(urlEqualTo("/outbox-webhook"))).size
+            if (count > 0) {
+                outboxDelivered = true
+                break
+            }
+            delay(100L)
+        }
+        assertTrue(outboxDelivered, "Expected OutboxPublisherWorker to deliver events to /outbox-webhook")
+    }
+
+    @Test
+    fun `JWT RBAC and multi-tenant isolation enforce access boundaries`() = testApplication {
+        val secret = "e2e-jwt-secret-key-32-bytes-long!"
+        val settings = testSettings().copy(
+            authConfig = AuthConfig(enabled = true, jwtSecret = secret, issuer = "ktor-sec-e2e")
+        )
+        application {
+            secModule(settings)
+        }
+
+        // 1. No token -> 401
+        val unauth = client.get("/v1/workflows")
+        assertEquals(HttpStatusCode.Unauthorized, unauth.status)
+
+        // 2. Viewer cannot POST -> 403
+        val viewerToken = JwtVerifier.signForTest("viewer", "bank-a", setOf(SecRole.SEC_VIEWER), secret, "ktor-sec-e2e")
+        val forbidden = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $viewerToken")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 50.0}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, forbidden.status)
+
+        // 3. Executor in bank-a starts execution
+        val execAToken = JwtVerifier.signForTest("exec-a", "bank-a", setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
+        val startA = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $execAToken")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startA.status)
+        val created = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startA.bodyAsText())
+        assertEquals("bank-a", created.tenantId)
+
+        // 4. Viewer in bank-b cannot read bank-a's execution -> 404
+        val viewerBToken = JwtVerifier.signForTest("viewer-b", "bank-b", setOf(SecRole.SEC_VIEWER), secret, "ktor-sec-e2e")
+        val crossTenant = client.get("/v1/executions/${created.executionId}") {
+            header("Authorization", "Bearer $viewerBToken")
+        }
+        assertEquals(HttpStatusCode.NotFound, crossTenant.status)
     }
 
     @Test
