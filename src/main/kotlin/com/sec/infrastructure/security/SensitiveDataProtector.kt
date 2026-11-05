@@ -35,21 +35,22 @@ class SensitiveDataProtector(
         return maskObject(obj)
     }
 
-    fun protectForStorage(obj: JsonObject): JsonObject {
+    /**
+     * Encrypts live workflow state (context_data / outbox) WITHOUT destructive masking,
+     * preserving sensitive values needed after ASYNC_WAIT or during compensation.
+     */
+    fun encryptForStorage(obj: JsonObject): JsonObject {
+        val key = secretKey ?: return obj
+        return encryptObject(obj, key)
+    }
+
+    /**
+     * Masks configured PII/PCI fields AND encrypts (if enabled) for immutable audit events.
+     */
+    fun protectAuditPayload(obj: JsonObject): JsonObject {
         val masked = maskForAudit(obj)
         val key = secretKey ?: return masked
-        val plaintext = json.encodeToString(JsonObject.serializer(), masked).toByteArray(Charsets.UTF_8)
-        val iv = ByteArray(GCM_IV_BYTES).also { random.nextBytes(it) }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-        val ciphertext = cipher.doFinal(plaintext)
-        val combined = ByteArray(iv.size + ciphertext.size)
-        System.arraycopy(iv, 0, combined, 0, iv.size)
-        System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
-        val encoded = "v1:" + Base64.getEncoder().encodeToString(combined)
-        return buildJsonObject {
-            put(ENC_FIELD, JsonPrimitive(encoded))
-        }
+        return encryptObject(masked, key)
     }
 
     fun unprotectFromStorage(rawJson: String): JsonObject {
@@ -65,6 +66,21 @@ class SensitiveDataProtector(
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         val plaintext = cipher.doFinal(ciphertext)
         return json.decodeFromString(JsonObject.serializer(), String(plaintext, Charsets.UTF_8))
+    }
+
+    private fun encryptObject(obj: JsonObject, key: SecretKey): JsonObject {
+        val plaintext = json.encodeToString(JsonObject.serializer(), obj).toByteArray(Charsets.UTF_8)
+        val iv = ByteArray(GCM_IV_BYTES).also { random.nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val ciphertext = cipher.doFinal(plaintext)
+        val combined = ByteArray(iv.size + ciphertext.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
+        val encoded = "v1:" + Base64.getEncoder().encodeToString(combined)
+        return buildJsonObject {
+            put(ENC_FIELD, JsonPrimitive(encoded))
+        }
     }
 
     private fun maskObject(obj: JsonObject): JsonObject {

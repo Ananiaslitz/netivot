@@ -9,7 +9,7 @@ import java.util.UUID
 interface ExecutionRepository {
     suspend fun create(execution: Execution, initialEvent: ExecutionEvent): Execution
     suspend fun findById(id: UUID): Execution?
-    suspend fun findByIdempotencyKey(idempotencyKey: String): Execution?
+    suspend fun findByIdempotencyKey(tenantId: String, idempotencyKey: String): Execution?
     suspend fun findByCorrelationId(correlationId: String): Execution?
     suspend fun findEvents(executionId: UUID): List<ExecutionEvent>
     suspend fun findCompletedStepsDescending(executionId: UUID): List<ExecutionEvent>

@@ -35,7 +35,7 @@ class StartWorkflowUseCase(
         traceId: String?,
         tenantId: String = "default"
     ): StartWorkflowResult {
-        val existing = executionRepository.findByIdempotencyKey(idempotencyKey)
+        val existing = executionRepository.findByIdempotencyKey(tenantId, idempotencyKey)
         if (existing != null) {
             return StartWorkflowResult(execution = existing, isIdempotentReplay = true)
         }

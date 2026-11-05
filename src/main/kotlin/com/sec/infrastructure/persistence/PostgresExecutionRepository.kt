@@ -36,7 +36,7 @@ class PostgresExecutionRepository(
                         current_state, status, context_data, timeout_at, trace_id, tenant_id,
                         version, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (idempotency_key) DO NOTHING
+                    ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
                     """.trimIndent()
                 ).use { ps ->
                     ps.setObject(1, execution.id)
@@ -46,7 +46,7 @@ class PostgresExecutionRepository(
                     ps.setString(5, execution.correlationId)
                     ps.setString(6, execution.currentState)
                     ps.setString(7, execution.status.name)
-                    ps.setObject(8, toProtectedJsonb(execution.contextData))
+                    ps.setObject(8, toEncryptedJsonb(execution.contextData))
                     ps.setTimestamp(9, execution.timeoutAt?.let { Timestamp.from(it) })
                     ps.setString(10, execution.traceId)
                     ps.setString(11, execution.tenantId)
@@ -57,8 +57,8 @@ class PostgresExecutionRepository(
                 }
 
                 if (inserted == 0) {
-                    return@inTransaction selectByIdempotencyKey(conn, execution.idempotencyKey)
-                        ?: error("Execution conflict on idempotency_key='${execution.idempotencyKey}' but row not found")
+                    return@inTransaction selectByIdempotencyKey(conn, execution.tenantId, execution.idempotencyKey)
+                        ?: error("Execution conflict on tenant='${execution.tenantId}' idempotency_key='${execution.idempotencyKey}' but row not found")
                 }
 
                 insertEvent(conn, initialEvent)
@@ -89,10 +89,10 @@ class PostgresExecutionRepository(
         }
     }
 
-    override suspend fun findByIdempotencyKey(idempotencyKey: String): Execution? {
+    override suspend fun findByIdempotencyKey(tenantId: String, idempotencyKey: String): Execution? {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
-                selectByIdempotencyKey(conn, idempotencyKey)
+                selectByIdempotencyKey(conn, tenantId, idempotencyKey)
             }
         }
     }
@@ -174,7 +174,8 @@ class PostgresExecutionRepository(
         return withContext(Dispatchers.IO) {
             inTransaction { conn ->
                 val now = Instant.now()
-                val protectedPayload = toProtectedJsonb(payload)
+                val auditPayload = toAuditJsonb(payload)
+                val outboxPayload = toEncryptedJsonb(payload)
                 val inserted = conn.prepareStatement(
                     """
                     WITH updated AS (
@@ -197,16 +198,16 @@ class PostgresExecutionRepository(
                         INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
                         SELECT ?, updated.id, next_seq.seq, ?, ?, ?, ?
                         FROM updated, next_seq
-                        RETURNING execution_id, event_type, payload, created_at
+                        RETURNING execution_id, event_type, created_at
                     )
                     INSERT INTO workflow_outbox (id, execution_id, event_type, payload, status, created_at)
-                    SELECT ?, execution_id, event_type, payload, 'PENDING', created_at
+                    SELECT ?, execution_id, event_type, ?, 'PENDING', created_at
                     FROM inserted_event
                     """.trimIndent()
                 ).use { ps ->
                     ps.setString(1, execution.currentState)
                     ps.setString(2, execution.status.name)
-                    ps.setObject(3, toProtectedJsonb(execution.contextData))
+                    ps.setObject(3, toEncryptedJsonb(execution.contextData))
                     ps.setTimestamp(4, execution.timeoutAt?.let { Timestamp.from(it) })
                     ps.setTimestamp(5, Timestamp.from(now))
                     ps.setObject(6, execution.id)
@@ -214,9 +215,10 @@ class PostgresExecutionRepository(
                     ps.setObject(8, UuidV7.generate())
                     ps.setString(9, stateName)
                     ps.setString(10, eventType.name)
-                    ps.setObject(11, protectedPayload)
+                    ps.setObject(11, auditPayload)
                     ps.setTimestamp(12, Timestamp.from(now))
                     ps.setObject(13, UuidV7.generate())
+                    ps.setObject(14, outboxPayload)
                     ps.executeUpdate()
                 }
 
@@ -420,17 +422,18 @@ class PostgresExecutionRepository(
         }
     }
 
-    private fun selectByIdempotencyKey(conn: Connection, idempotencyKey: String): Execution? {
+    private fun selectByIdempotencyKey(conn: Connection, tenantId: String, idempotencyKey: String): Execution? {
         return conn.prepareStatement(
             """
             SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                    current_state, status, context_data::text AS context_json, timeout_at, trace_id,
                    tenant_id, version, created_at, updated_at
             FROM workflow_executions
-            WHERE idempotency_key = ?
+            WHERE tenant_id = ? AND idempotency_key = ?
             """.trimIndent()
         ).use { ps ->
-            ps.setString(1, idempotencyKey)
+            ps.setString(1, tenantId)
+            ps.setString(2, idempotencyKey)
             ps.executeQuery().use { rs ->
                 if (rs.next()) rs.toExecution() else null
             }
@@ -449,7 +452,7 @@ class PostgresExecutionRepository(
             ps.setInt(3, event.sequenceNum)
             ps.setString(4, event.stateName)
             ps.setString(5, event.eventType.name)
-            ps.setObject(6, toProtectedJsonb(event.payload))
+            ps.setObject(6, toAuditJsonb(event.payload))
             ps.setTimestamp(7, Timestamp.from(event.createdAt))
             ps.executeUpdate()
         }
@@ -471,7 +474,7 @@ class PostgresExecutionRepository(
             ps.setObject(1, UuidV7.generate())
             ps.setObject(2, executionId)
             ps.setString(3, eventType.name)
-            ps.setObject(4, toProtectedJsonb(payload))
+            ps.setObject(4, toEncryptedJsonb(payload))
             ps.setTimestamp(5, Timestamp.from(createdAt))
             ps.executeUpdate()
         }
@@ -494,8 +497,16 @@ class PostgresExecutionRepository(
         }
     }
 
-    private fun toProtectedJsonb(obj: JsonObject): PGobject {
-        val protected = dataProtector.protectForStorage(obj)
+    private fun toEncryptedJsonb(obj: JsonObject): PGobject {
+        val protected = dataProtector.encryptForStorage(obj)
+        return PGobject().apply {
+            type = "jsonb"
+            value = json.encodeToString(JsonObject.serializer(), protected)
+        }
+    }
+
+    private fun toAuditJsonb(obj: JsonObject): PGobject {
+        val protected = dataProtector.protectAuditPayload(obj)
         return PGobject().apply {
             type = "jsonb"
             value = json.encodeToString(JsonObject.serializer(), protected)

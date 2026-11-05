@@ -4,10 +4,10 @@ import com.sec.domain.model.EventType
 import com.sec.domain.model.OutboxMessage
 import com.sec.domain.model.OutboxStatus
 import com.sec.domain.port.OutboxRepository
+import com.sec.infrastructure.security.SensitiveDataProtector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -15,7 +15,8 @@ import javax.sql.DataSource
 
 class PostgresOutboxRepository(
     private val dataSource: DataSource,
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val dataProtector: SensitiveDataProtector = SensitiveDataProtector()
 ) : OutboxRepository {
 
     override suspend fun claimPending(limit: Int): List<OutboxMessage> {
@@ -29,6 +30,7 @@ class PostgresOutboxRepository(
                         SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
                         FROM workflow_outbox
                         WHERE status = 'PENDING'
+                           OR (status = 'PROCESSING' AND created_at <= NOW() - INTERVAL '60 seconds')
                         ORDER BY created_at ASC
                         FOR UPDATE SKIP LOCKED
                         LIMIT ?
@@ -43,8 +45,7 @@ class PostgresOutboxRepository(
                                             id = rs.getObject("id", UUID::class.java),
                                             executionId = rs.getObject("execution_id", UUID::class.java),
                                             eventType = EventType.valueOf(rs.getString("event_type")),
-                                            payload = json.decodeFromString(
-                                                JsonObject.serializer(),
+                                            payload = dataProtector.unprotectFromStorage(
                                                 rs.getString("payload_json") ?: "{}"
                                             ),
                                             status = OutboxStatus.valueOf(rs.getString("status")),
