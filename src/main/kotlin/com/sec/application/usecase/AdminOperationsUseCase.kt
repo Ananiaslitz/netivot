@@ -27,9 +27,13 @@ class AdminOperationsUseCase(
         return executionRepository.listExecutions(status, workflowName, tenantId, limit)
     }
 
-    suspend fun forceCompensate(executionId: UUID, reason: String): Execution {
+    suspend fun forceCompensate(executionId: UUID, reason: String, tenantId: String? = null): Execution {
         val execution = executionRepository.findById(executionId)
             ?: throw ExecutionNotFoundException("Execution '$executionId' not found")
+
+        if (tenantId != null && execution.tenantId != tenantId) {
+            throw ExecutionNotFoundException("Execution '$executionId' not found")
+        }
 
         if (execution.status == ExecutionStatus.COMPENSATED) {
             return execution
@@ -45,9 +49,13 @@ class AdminOperationsUseCase(
         return compensationEngine.compensate(execution, definition, reason)
     }
 
-    suspend fun retryExecution(executionId: UUID): Execution {
+    suspend fun retryExecution(executionId: UUID, tenantId: String? = null): Execution {
         val execution = executionRepository.findById(executionId)
             ?: throw ExecutionNotFoundException("Execution '$executionId' not found")
+
+        if (tenantId != null && execution.tenantId != tenantId) {
+            throw ExecutionNotFoundException("Execution '$executionId' not found")
+        }
 
         val definition = definitionRepository.findByNameAndVersion(
             name = execution.workflowName,

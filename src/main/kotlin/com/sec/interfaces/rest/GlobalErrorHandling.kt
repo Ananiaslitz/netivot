@@ -63,7 +63,7 @@ fun Application.configureGlobalErrorHandling() {
             logger.error("Unhandled exception during request processing: {}", cause.message, cause)
             call.respond(
                 HttpStatusCode.InternalServerError,
-                ErrorResponse("INTERNAL_ERROR", cause.message ?: "Unexpected server error")
+                ErrorResponse("INTERNAL_ERROR", "An unexpected internal error occurred")
             )
         }
     }

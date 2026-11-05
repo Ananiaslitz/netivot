@@ -7,6 +7,8 @@ import com.sec.domain.model.WorkflowDefinition
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.NoOpSagaMetrics
+import com.sec.domain.port.SagaMetricsPort
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.slf4j.LoggerFactory
@@ -15,7 +17,7 @@ import java.time.Instant
 class CompensationEngine(
     private val executionRepository: ExecutionRepository,
     private val actionDispatcher: ActionDispatcherPort,
-    private val metrics: SagaMetrics = SagaMetrics()
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics
 ) {
     private val logger = LoggerFactory.getLogger(CompensationEngine::class.java)
 

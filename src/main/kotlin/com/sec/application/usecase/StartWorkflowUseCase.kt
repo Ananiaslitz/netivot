@@ -1,7 +1,6 @@
 package com.sec.application.usecase
 
 import com.sec.domain.engine.SagaEngine
-import com.sec.domain.engine.SagaMetrics
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
@@ -10,6 +9,8 @@ import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.NoOpSagaMetrics
+import com.sec.domain.port.SagaMetricsPort
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +26,7 @@ class StartWorkflowUseCase(
     private val executionRepository: ExecutionRepository,
     private val sagaEngine: SagaEngine,
     private val executionSemaphore: Semaphore = Semaphore(64),
-    private val metrics: SagaMetrics = SagaMetrics()
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics
 ) {
     suspend fun execute(
         workflowName: String,

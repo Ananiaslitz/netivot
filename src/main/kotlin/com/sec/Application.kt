@@ -9,11 +9,11 @@ import com.sec.domain.engine.CompensationEngine
 import com.sec.domain.engine.ConditionEvaluator
 import com.sec.domain.engine.GraphValidator
 import com.sec.domain.engine.SagaEngine
-import com.sec.domain.engine.SagaMetrics
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.OutboxDispatcherPort
 import com.sec.infrastructure.http.KtorActionDispatcher
 import com.sec.infrastructure.http.WebhookOutboxDispatcher
+import com.sec.infrastructure.metrics.MicrometerSagaMetrics
 import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
 import com.sec.infrastructure.persistence.PostgresDefinitionRepository
@@ -101,7 +101,7 @@ fun Application.secModule(
     }
 
     val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
-    val sagaMetrics = SagaMetrics(prometheusRegistry)
+    val sagaMetrics = MicrometerSagaMetrics(prometheusRegistry)
 
     install(ContentNegotiation) {
         json(appJson)
@@ -118,12 +118,12 @@ fun Application.secModule(
     configureGlobalErrorHandling()
     configureJwtAuth(settings.authConfig)
 
-    val dataSource = customDataSource ?: FlywayConfig.createDataSource(settings.dbConfig)
+    val dataSource = customDataSource ?: FlywayConfig.createDataSource(settings.dbConfig, prometheusRegistry)
     FlywayConfig.migrate(dataSource)
 
     val definitionRepository = PostgresDefinitionRepository(dataSource)
     val executionRepository = PostgresExecutionRepository(dataSource, appJson, settings.dataProtector)
-    val outboxRepository = PostgresOutboxRepository(dataSource, appJson)
+    val outboxRepository = PostgresOutboxRepository(dataSource, appJson, settings.dataProtector)
 
     val conditionEvaluator = ConditionEvaluator()
     val graphValidator = GraphValidator(conditionEvaluator)
@@ -171,7 +171,18 @@ fun Application.secModule(
 
     routing {
         get("/health") {
-            call.respondText("OK", status = HttpStatusCode.OK)
+            val dbOk = runCatching {
+                dataSource.connection.use { conn ->
+                    conn.createStatement().use { st ->
+                        st.executeQuery("SELECT 1").use { rs -> rs.next() }
+                    }
+                }
+            }.getOrDefault(false)
+            if (dbOk) {
+                call.respondText("OK", status = HttpStatusCode.OK)
+            } else {
+                call.respondText("DB_UNAVAILABLE", status = HttpStatusCode.ServiceUnavailable)
+            }
         }
         get("/metrics") {
             call.respondText(prometheusRegistry.scrape())

@@ -9,6 +9,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -48,10 +49,12 @@ class WebhookOutboxDispatcher(
                     createdAt = message.createdAt.toString()
                 )
             )
-            val response = httpClient.post(url) {
-                contentType(ContentType.Application.Json)
-                header("Idempotency-Key", message.id.toString())
-                setBody(body)
+            val response = withTimeout(5_000L) {
+                httpClient.post(url) {
+                    contentType(ContentType.Application.Json)
+                    header("Idempotency-Key", message.id.toString())
+                    setBody(body)
+                }
             }
             response.status.isSuccess()
         } catch (e: Exception) {

@@ -5,6 +5,7 @@ import com.sec.cli.WorkflowCli
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
+import com.sec.infrastructure.security.AuthPrincipalKey
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveText
@@ -37,7 +38,8 @@ fun Route.adminRoutes(
                 }
             }
             val workflowName = call.request.queryParameters["workflow"]
-            val tenantId = call.request.queryParameters["tenant"]
+            val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val tenantId = principalTenant ?: call.request.queryParameters["tenant"]
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
 
             val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, limit)
@@ -47,15 +49,17 @@ fun Route.adminRoutes(
 
         post("/executions/{executionId}/compensate") {
             val executionId = parseUuid(call.parameters["executionId"])
+            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
             val raw = call.receiveText()
             val req = if (raw.isBlank()) ForceCompensateRequest() else json.decodeFromString(ForceCompensateRequest.serializer(), raw)
-            val updated = adminOperationsUseCase.forceCompensate(executionId, req.reason)
+            val updated = adminOperationsUseCase.forceCompensate(executionId, req.reason, tenantId)
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
         }
 
         post("/executions/{executionId}/retry") {
             val executionId = parseUuid(call.parameters["executionId"])
-            val updated = adminOperationsUseCase.retryExecution(executionId)
+            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val updated = adminOperationsUseCase.retryExecution(executionId, tenantId)
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
         }
 

@@ -2,6 +2,7 @@ package com.sec.infrastructure.persistence
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import io.micrometer.core.instrument.MeterRegistry
 import org.flywaydb.core.Flyway
 import javax.sql.DataSource
 
@@ -13,7 +14,7 @@ data class DatabaseConfig(
 )
 
 object FlywayConfig {
-    fun createDataSource(config: DatabaseConfig): HikariDataSource {
+    fun createDataSource(config: DatabaseConfig, meterRegistry: MeterRegistry? = null): HikariDataSource {
         val hikariConfig = HikariConfig().apply {
             jdbcUrl = config.jdbcUrl
             username = config.username
@@ -23,8 +24,12 @@ object FlywayConfig {
             connectionTimeout = 5_000
             idleTimeout = 300_000
             maxLifetime = 1_800_000
+            leakDetectionThreshold = 10_000
             isAutoCommit = true
             connectionInitSql = "SET lock_timeout = '3s'; SET statement_timeout = '10s';"
+            if (meterRegistry != null) {
+                metricRegistry = meterRegistry
+            }
         }
         return HikariDataSource(hikariConfig)
     }

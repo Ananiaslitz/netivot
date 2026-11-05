@@ -31,9 +31,13 @@ data class AuthPrincipal(
 
 data class AuthConfig(
     val enabled: Boolean = System.getenv("AUTH_ENABLED")?.toBooleanStrictOrNull() ?: false,
-    val jwtSecret: String = System.getenv("JWT_SECRET") ?: "dev-secret-change-in-production-32bytes!",
+    val jwtSecret: String = System.getenv("JWT_SECRET") ?: DEFAULT_DEV_SECRET,
     val issuer: String? = System.getenv("JWT_ISSUER")?.takeIf { it.isNotBlank() }
-)
+) {
+    companion object {
+        const val DEFAULT_DEV_SECRET = "dev-secret-change-in-production-32bytes!"
+    }
+}
 
 object JwtVerifier {
     private val json = Json { ignoreUnknownKeys = true }
@@ -42,6 +46,15 @@ object JwtVerifier {
     fun verify(token: String, secret: String, expectedIssuer: String? = null): AuthPrincipal? {
         val parts = token.split(".")
         if (parts.size != 3) return null
+
+        val headerJson = runCatching {
+            String(urlDecoder.decode(parts[0]), Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        val headerObj = runCatching {
+            json.decodeFromString(JsonObject.serializer(), headerJson)
+        }.getOrNull() ?: return null
+        val alg = headerObj["alg"]?.jsonPrimitive?.content
+        if (alg != "HS256") return null
 
         val signingInput = "${parts[0]}.${parts[1]}"
         val expectedSig = hmacSha256(signingInput.toByteArray(Charsets.UTF_8), secret.toByteArray(Charsets.UTF_8))
@@ -56,8 +69,9 @@ object JwtVerifier {
             json.decodeFromString(JsonObject.serializer(), payloadJson)
         }.getOrNull() ?: return null
 
-        val exp = claims["exp"]?.jsonPrimitive?.content?.toLongOrNull()
-        if (exp != null && exp < (System.currentTimeMillis() / 1000L)) {
+        // Enforce mandatory exp claim
+        val exp = claims["exp"]?.jsonPrimitive?.content?.toLongOrNull() ?: return null
+        if (exp < (System.currentTimeMillis() / 1000L)) {
             return null
         }
 
@@ -82,14 +96,17 @@ object JwtVerifier {
         roles: Set<SecRole>,
         secret: String,
         issuer: String? = null,
-        expiresInSeconds: Long = 3600
+        expiresInSeconds: Long = 3600,
+        algorithm: String = "HS256",
+        includeExp: Boolean = true
     ): String {
         val encoder = Base64.getUrlEncoder().withoutPadding()
-        val header = encoder.encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray(Charsets.UTF_8))
+        val header = encoder.encodeToString("""{"alg":"$algorithm","typ":"JWT"}""".toByteArray(Charsets.UTF_8))
         val exp = (System.currentTimeMillis() / 1000L) + expiresInSeconds
         val rolesJson = roles.joinToString(",") { "\"${it.name}\"" }
         val issPart = if (issuer != null) """"iss":"$issuer",""" else ""
-        val payload = """{${issPart}"sub":"$subject","tenant_id":"$tenantId","roles":[$rolesJson],"exp":$exp}"""
+        val expPart = if (includeExp) ""","exp":$exp""" else ""
+        val payload = """{${issPart}"sub":"$subject","tenant_id":"$tenantId","roles":[$rolesJson]$expPart}"""
         val encodedPayload = encoder.encodeToString(payload.toByteArray(Charsets.UTF_8))
         val signingInput = "$header.$encodedPayload"
         val sig = encoder.encodeToString(hmacSha256(signingInput.toByteArray(Charsets.UTF_8), secret.toByteArray(Charsets.UTF_8)))
@@ -107,6 +124,10 @@ val AuthPrincipalKey = AttributeKey<AuthPrincipal>("AuthPrincipal")
 
 fun Application.configureJwtAuth(authConfig: AuthConfig) {
     if (!authConfig.enabled) return
+
+    require(authConfig.jwtSecret != AuthConfig.DEFAULT_DEV_SECRET && authConfig.jwtSecret.length >= 32) {
+        "When AUTH_ENABLED=true, a non-default JWT_SECRET with at least 32 characters must be configured"
+    }
 
     intercept(ApplicationCallPipeline.Plugins) {
         val path = call.request.path()

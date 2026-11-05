@@ -11,6 +11,8 @@ import com.sec.domain.model.WorkflowValidationException
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.NoOpSagaMetrics
+import com.sec.domain.port.SagaMetricsPort
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +27,7 @@ class SagaEngine(
     private val actionDispatcher: ActionDispatcherPort,
     private val conditionEvaluator: ConditionEvaluator,
     private val compensationEngine: CompensationEngine,
-    private val metrics: SagaMetrics = SagaMetrics()
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 

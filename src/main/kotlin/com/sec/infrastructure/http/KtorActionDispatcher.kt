@@ -5,6 +5,7 @@ import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.request
@@ -26,6 +27,7 @@ import org.slf4j.LoggerFactory
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -37,6 +39,7 @@ class HostCircuitBreaker(
     private class HostState {
         val consecutiveFailures = AtomicInteger(0)
         val openUntilMs = AtomicLong(0L)
+        val halfOpenProbeInFlight = AtomicBoolean(false)
     }
 
     private val states = ConcurrentHashMap<String, HostState>()
@@ -45,18 +48,22 @@ class HostCircuitBreaker(
         val state = states[host] ?: return true
         val openUntil = state.openUntilMs.get()
         if (openUntil == 0L) return true
-        return System.currentTimeMillis() >= openUntil
+        if (System.currentTimeMillis() < openUntil) return false
+        // HALF_OPEN: allow only a single probe request concurrently
+        return state.halfOpenProbeInFlight.compareAndSet(false, true)
     }
 
     fun recordSuccess(host: String) {
         states[host]?.let {
             it.consecutiveFailures.set(0)
             it.openUntilMs.set(0L)
+            it.halfOpenProbeInFlight.set(false)
         }
     }
 
     fun recordFailure(host: String) {
         val state = states.computeIfAbsent(host) { HostState() }
+        state.halfOpenProbeInFlight.set(false)
         val failures = state.consecutiveFailures.incrementAndGet()
         if (failures >= failureThreshold) {
             state.openUntilMs.set(System.currentTimeMillis() + openDurationMs)
@@ -140,7 +147,6 @@ class KtorActionDispatcher(
                 lastFailure = result as ActionResult.Failure
                 val code = lastFailure.statusCode
                 if (code != null && code in 400..499 && code != 408 && code != 429) {
-                    // Business / client rejections do not trip the circuit breaker or retry
                     circuitBreaker.recordSuccess(hostKey)
                     return lastFailure
                 }
@@ -158,7 +164,8 @@ class KtorActionDispatcher(
             }
 
             if (attempt < maxAttempts) {
-                val cap = minOf(maxBackoffMs, baseBackoffMs * (1L shl (attempt - 1)))
+                val shift = (attempt - 1).coerceAtMost(30)
+                val cap = minOf(maxBackoffMs, baseBackoffMs * (1L shl shift))
                 val jitterDelay = if (cap > 0) Random.nextLong(0, cap + 1) else 0L
                 delay(jitterDelay)
             }
@@ -182,6 +189,11 @@ class KtorActionDispatcher(
         fun defaultHttpClient(): HttpClient = HttpClient(CIO) {
             install(ContentNegotiation) {
                 json(Json { ignoreUnknownKeys = true })
+            }
+            install(HttpTimeout) {
+                connectTimeoutMillis = 3_000L
+                requestTimeoutMillis = 10_000L
+                socketTimeoutMillis = 10_000L
             }
         }
     }
