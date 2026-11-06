@@ -50,6 +50,12 @@ paths:
           required: true
           schema:
             type: string
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            default: default
         - name: X-Correlation-Id
           in: header
           required: false
@@ -145,7 +151,59 @@ paths:
                 $ref: "#/components/schemas/ExecutionDetails"
         "404":
           description: Execution not found
+  /v1/admin/executions:
+    get:
+      summary: List executions (Admin)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: workflow
+          in: query
+          schema: { type: string }
+        - name: tenant
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: List of execution snapshots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExecutionSnapshot"
+  /v1/admin/executions/{executionId}/compensate:
+    post:
+      summary: Force LIFO compensation (Admin)
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Compensation triggered
+  /v1/admin/executions/{executionId}/retry:
+    post:
+      summary: Retry failed execution or compensation (Admin)
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Retry triggered
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     ResumeRequest:
       type: object
@@ -172,6 +230,7 @@ components:
         context_data: { type: object, additionalProperties: true }
         timeout_at: { type: string, nullable: true }
         trace_id: { type: string, nullable: true }
+        tenant_id: { type: string, default: default }
         version: { type: integer, format: int64 }
         created_at: { type: string }
         updated_at: { type: string }

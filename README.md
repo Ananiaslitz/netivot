@@ -52,13 +52,23 @@ docker run --rm -v "${PWD}:/workspace" -w /workspace \
   gradle:8.14-jdk21 gradle test
 ```
 
-## REST Endpoints
+## REST Endpoints & UI
 
-- `POST /v1/workflows/{workflowName}/executions` — Start a saga (`Idempotency-Key` required, `X-Correlation-Id` optional)
+- `GET /docs` — Interactive Swagger UI (OpenAPI 3.1 at `/openapi.yaml`)
+- `GET /admin` — Embedded Admin Console (Mermaid DAG viewer, event timeline, Force Compensate & Retry)
+- `POST /v1/workflows/{workflowName}/executions` — Start a saga (`Idempotency-Key` required, `X-Correlation-Id` & `X-Tenant-Id` optional)
 - `POST /v1/workflows/resume/{correlationId}` — Resume an execution in `WAITING_ASYNC`
 - `GET /v1/executions/{executionId}` — Get execution snapshot and ordered `workflow_events`
 - `GET /v1/workflows` — List loaded workflows, versions, and states
-- `GET /metrics` — Prometheus metrics
+- `GET /v1/admin/executions` / `POST /v1/admin/executions/{id}/compensate` / `POST /v1/admin/executions/{id}/retry`
+- `GET /health` & `GET /metrics` — PostgreSQL-backed health check & Prometheus metrics
+
+## Offline CLI & Schema
+
+- `gradle validateWorkflows` — Validates all `workflows/*.yml` graphs and CEL rules offline
+- `schemas/workflow-schema.json` — JSON Schema for IDE autocomplete and inline validation
+- `observability/` — Ready-to-import Grafana dashboard and Prometheus alert rules
+- `charts/ktor-sec/` — Official Kubernetes Helm Chart (HPA, PDB, startup/liveness/readiness probes)
 
 ## Commit Standards
 
