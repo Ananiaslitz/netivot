@@ -9,15 +9,32 @@ import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import com.sec.AppSettings
+import com.sec.domain.engine.CompensationEngine
+import com.sec.domain.engine.ConditionEvaluator
+import com.sec.domain.engine.GraphValidator
+import com.sec.domain.engine.SagaEngine
 import com.sec.domain.model.EventType
+import com.sec.domain.model.Execution
+import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.OptimisticLockException
+import com.sec.domain.model.UuidV7
+import com.sec.infrastructure.http.KtorActionDispatcher
 import com.sec.infrastructure.http.WebhookOutboxDispatcher
 import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
+import com.sec.infrastructure.persistence.PostgresExecutionRepository
 import com.sec.infrastructure.security.AuthConfig
 import com.sec.infrastructure.security.JwtVerifier
 import com.sec.infrastructure.security.SecRole
+import com.sec.infrastructure.yaml.YamlWorkflowLoader
 import com.sec.interfaces.rest.ExecutionDetailsResponse
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import com.sec.interfaces.rest.ExecutionSnapshotResponse
 import com.sec.interfaces.rest.WorkflowSummaryResponse
 import com.sec.secModule
@@ -422,6 +439,123 @@ class SagaCoordinatorE2ETest {
             header("Authorization", "Bearer $viewerBToken")
         }
         assertEquals(HttpStatusCode.NotFound, crossTenant.status)
+
+        // 5. Same Idempotency-Key in bank-b creates a separate execution (no cross-tenant IDOR)
+        val execBToken = JwtVerifier.signForTest("exec-b", "bank-b", setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
+        val sharedIdemKey = "shared-idem-${UUID.randomUUID()}"
+        val startBankA = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $execAToken")
+            header("Idempotency-Key", sharedIdemKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        val startBankB = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $execBToken")
+            header("Idempotency-Key", sharedIdemKey)
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 200.0}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startBankA.status)
+        assertEquals(HttpStatusCode.Accepted, startBankB.status)
+        val snapA = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startBankA.bodyAsText())
+        val snapB = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startBankB.bodyAsText())
+        assertNotEquals(snapA.executionId, snapB.executionId)
+    }
+
+    @Test
+    fun `optimistic locking rejects stale version updates and PARALLEL state fans out branches`() {
+        wireMock.stubFor(
+            post(urlEqualTo("/parallel/fraud")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"fraud_ok": true}""")
+            )
+        )
+        wireMock.stubFor(
+            post(urlEqualTo("/parallel/limit")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"limit_ok": true}""")
+            )
+        )
+
+        val settings = testSettings()
+        val ds = FlywayConfig.createDataSource(settings.dbConfig)
+        ds.use {
+            FlywayConfig.migrate(it)
+            val repo = PostgresExecutionRepository(it)
+            val dispatcher = KtorActionDispatcher()
+            val comp = CompensationEngine(repo, dispatcher)
+            val engine = SagaEngine(repo, dispatcher, ConditionEvaluator(), comp)
+
+            val loader = YamlWorkflowLoader(GraphValidator())
+            val parallelDef = loader.parseAndValidate(
+                """
+                name: parallel-e2e
+                version: "1.0.0"
+                initial_state: CHECKS
+                states:
+                  CHECKS:
+                    type: parallel
+                    branches:
+                      - method: POST
+                        url: "${wireMock.baseUrl()}/parallel/fraud"
+                      - method: POST
+                        url: "${wireMock.baseUrl()}/parallel/limit"
+                    transitions:
+                      - condition: "payload.fraud_ok == true && payload.limit_ok == true"
+                        target: DONE
+                      - target: COMPENSATE
+                  DONE:
+                    type: end
+                    terminal_status: COMPLETED
+                """.trimIndent()
+            )
+
+            val now = java.time.Instant.now()
+            val execId = UuidV7.generate()
+            val exec = Execution(
+                id = execId,
+                workflowName = "parallel-e2e",
+                workflowVersion = "1.0.0",
+                idempotencyKey = "par-$execId",
+                correlationId = "corr-par-$execId",
+                currentState = "CHECKS",
+                status = ExecutionStatus.RUNNING,
+                contextData = buildJsonObject { put("amount", JsonPrimitive(100.0)) },
+                createdAt = now,
+                updatedAt = now
+            )
+            val initEvent = ExecutionEvent(
+                id = UuidV7.generate(),
+                executionId = execId,
+                sequenceNum = 1,
+                stateName = "CHECKS",
+                eventType = EventType.WORKFLOW_STARTED,
+                payload = JsonObject(emptyMap()),
+                createdAt = now
+            )
+
+            runBlocking {
+                val created = repo.create(exec, initEvent)
+                val finished = engine.runFromCurrentState(created, parallelDef)
+                assertEquals(ExecutionStatus.COMPLETED, finished.status)
+                assertEquals(JsonPrimitive(true), finished.contextData["fraud_ok"])
+                assertEquals(JsonPrimitive(true), finished.contextData["limit_ok"])
+
+                // Stale version (version = 1) must throw OptimisticLockException
+                assertThrows(OptimisticLockException::class.java) {
+                    runBlocking {
+                        repo.updateAndAppendEvent(
+                            execution = created,
+                            stateName = "CHECKS",
+                            eventType = EventType.STEP_OK,
+                            payload = JsonObject(emptyMap())
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test

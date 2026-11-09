@@ -37,14 +37,18 @@ class EnterpriseFeaturesTest {
             })
         }
 
-        val protected = protector.protectForStorage(input)
-        assertTrue(protected.containsKey("_enc"))
+        val liveEncrypted = protector.encryptForStorage(input)
+        assertTrue(liveEncrypted.containsKey("_enc"))
+        val liveRestored = protector.unprotectFromStorage(liveEncrypted.toString())
+        assertEquals(JsonPrimitive("12345678900"), liveRestored["cpf"])
+        assertEquals(JsonPrimitive("secret@pix.com"), liveRestored["payer"]!!.jsonObject["pix_key"])
 
-        val rawJson = protected.toString()
-        val restored = protector.unprotectFromStorage(rawJson)
-        assertEquals(JsonPrimitive("***MASKED***"), restored["cpf"])
-        assertEquals(JsonPrimitive(100.0), restored["amount"])
-        assertEquals(JsonPrimitive("***MASKED***"), restored["payer"]!!.jsonObject["pix_key"])
+        val auditProtected = protector.protectAuditPayload(input)
+        assertTrue(auditProtected.containsKey("_enc"))
+        val auditRestored = protector.unprotectFromStorage(auditProtected.toString())
+        assertEquals(JsonPrimitive("***MASKED***"), auditRestored["cpf"])
+        assertEquals(JsonPrimitive(100.0), auditRestored["amount"])
+        assertEquals(JsonPrimitive("***MASKED***"), auditRestored["payer"]!!.jsonObject["pix_key"])
     }
 
     @Test
@@ -66,6 +70,36 @@ class EnterpriseFeaturesTest {
 
         assertNull(JwtVerifier.verify(token, "wrong-secret", expectedIssuer = "ktor-sec"))
         assertNull(JwtVerifier.verify(token, secret, expectedIssuer = "other-issuer"))
+
+        val expiredToken = JwtVerifier.signForTest(
+            subject = "user-123",
+            tenantId = "unicred-01",
+            roles = setOf(SecRole.SEC_VIEWER),
+            secret = secret,
+            issuer = "ktor-sec",
+            expiresInSeconds = -60
+        )
+        assertNull(JwtVerifier.verify(expiredToken, secret, expectedIssuer = "ktor-sec"))
+
+        val noExpToken = JwtVerifier.signForTest(
+            subject = "user-123",
+            tenantId = "unicred-01",
+            roles = setOf(SecRole.SEC_VIEWER),
+            secret = secret,
+            issuer = "ktor-sec",
+            includeExp = false
+        )
+        assertNull(JwtVerifier.verify(noExpToken, secret, expectedIssuer = "ktor-sec"))
+
+        val badAlgToken = JwtVerifier.signForTest(
+            subject = "user-123",
+            tenantId = "unicred-01",
+            roles = setOf(SecRole.SEC_VIEWER),
+            secret = secret,
+            issuer = "ktor-sec",
+            algorithm = "none"
+        )
+        assertNull(JwtVerifier.verify(badAlgToken, secret, expectedIssuer = "ktor-sec"))
     }
 
     @Test
