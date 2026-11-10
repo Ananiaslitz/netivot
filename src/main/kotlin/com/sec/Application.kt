@@ -50,9 +50,15 @@ import io.ktor.server.routing.routing
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.opentelemetry.api.GlobalOpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.context.propagation.ContextPropagators
+import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter
 import io.opentelemetry.sdk.OpenTelemetrySdk
+import io.opentelemetry.sdk.resources.Resource
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.Json
@@ -213,7 +219,22 @@ fun Application.secModule(
 
 private fun initOpenTelemetry() {
     if (GlobalOpenTelemetry.get() == io.opentelemetry.api.OpenTelemetry.noop()) {
+        val resource = Resource.getDefault().merge(
+            Resource.create(
+                Attributes.of(
+                    AttributeKey.stringKey("service.name"), "ktor-sec",
+                    AttributeKey.stringKey("service.version"), "1.0.0"
+                )
+            )
+        )
+        val tracerProviderBuilder = SdkTracerProvider.builder().setResource(resource)
+        val otlpEndpoint = System.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")?.takeIf { it.isNotBlank() }
+        if (otlpEndpoint != null) {
+            val exporter = OtlpGrpcSpanExporter.builder().setEndpoint(otlpEndpoint).build()
+            tracerProviderBuilder.addSpanProcessor(BatchSpanProcessor.builder(exporter).build())
+        }
         val sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(tracerProviderBuilder.build())
             .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
             .build()
         runCatching { GlobalOpenTelemetry.set(sdk) }

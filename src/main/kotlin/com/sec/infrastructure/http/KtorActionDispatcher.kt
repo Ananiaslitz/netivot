@@ -17,6 +17,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.opentelemetry.api.GlobalOpenTelemetry
+import io.opentelemetry.api.trace.SpanKind
+import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.TextMapSetter
 import kotlinx.coroutines.delay
@@ -100,42 +102,53 @@ class KtorActionDispatcher(
         var lastFailure: ActionResult.Failure? = null
 
         for (attempt in 1..maxAttempts) {
+            val tracer = GlobalOpenTelemetry.getTracer("com.sec.http")
+            val span = tracer.spanBuilder("http.client.${action.method}")
+                .setSpanKind(SpanKind.CLIENT)
+                .setAttribute("http.method", action.method)
+                .setAttribute("url.full", action.url)
+                .setAttribute("saga.execution_id", executionId.toString())
+                .setAttribute("saga.attempt", attempt.toLong())
+                .startSpan()
             try {
-                val result = withTimeout(action.timeoutMs) {
-                    val response = httpClient.request(action.url) {
-                        method = HttpMethod.parse(action.method)
-                        contentType(ContentType.Application.Json)
-                        header("Idempotency-Key", idempotencyKey)
-                        header("X-Execution-Id", executionId.toString())
-                        if (!traceId.isNullOrBlank()) {
-                            header("X-Trace-Id", traceId)
-                            if (W3C_TRACEPARENT_REGEX.matches(traceId)) {
-                                header("traceparent", traceId)
+                val result = span.makeCurrent().use {
+                    withTimeout(action.timeoutMs) {
+                        val response = httpClient.request(action.url) {
+                            method = HttpMethod.parse(action.method)
+                            contentType(ContentType.Application.Json)
+                            header("Idempotency-Key", idempotencyKey)
+                            header("X-Execution-Id", executionId.toString())
+                            if (!traceId.isNullOrBlank()) {
+                                header("X-Trace-Id", traceId)
+                                if (W3C_TRACEPARENT_REGEX.matches(traceId)) {
+                                    header("traceparent", traceId)
+                                }
+                            }
+                            GlobalOpenTelemetry.getPropagators().textMapPropagator.inject(
+                                Context.current(),
+                                this,
+                                TextMapSetter { builder, key, value ->
+                                    builder?.header(key, value)
+                                }
+                            )
+                            if (method != HttpMethod.Get && method != HttpMethod.Delete) {
+                                setBody(json.encodeToString(JsonObject.serializer(), payload))
                             }
                         }
-                        GlobalOpenTelemetry.getPropagators().textMapPropagator.inject(
-                            Context.current(),
-                            this,
-                            TextMapSetter { builder, key, value ->
-                                builder?.header(key, value)
-                            }
-                        )
-                        if (method != HttpMethod.Get && method != HttpMethod.Delete) {
-                            setBody(json.encodeToString(JsonObject.serializer(), payload))
+
+                        val bodyText = response.bodyAsText()
+                        span.setAttribute("http.status_code", response.status.value.toLong())
+                        val parsedBody = parseJsonObjectOrEmpty(bodyText)
+
+                        if (response.status.isSuccess()) {
+                            ActionResult.Success(response.status.value, parsedBody)
+                        } else {
+                            ActionResult.Failure(
+                                statusCode = response.status.value,
+                                errorMessage = "HTTP ${response.status.value} from ${action.url}: $bodyText",
+                                body = parsedBody
+                            )
                         }
-                    }
-
-                    val bodyText = response.bodyAsText()
-                    val parsedBody = parseJsonObjectOrEmpty(bodyText)
-
-                    if (response.status.isSuccess()) {
-                        ActionResult.Success(response.status.value, parsedBody)
-                    } else {
-                        ActionResult.Failure(
-                            statusCode = response.status.value,
-                            errorMessage = "HTTP ${response.status.value} from ${action.url}: $bodyText",
-                            body = parsedBody
-                        )
                     }
                 }
 
@@ -145,6 +158,7 @@ class KtorActionDispatcher(
                 }
 
                 lastFailure = result as ActionResult.Failure
+                span.setStatus(StatusCode.ERROR, lastFailure.errorMessage)
                 val code = lastFailure.statusCode
                 if (code != null && code in 400..499 && code != 408 && code != 429) {
                     circuitBreaker.recordSuccess(hostKey)
@@ -152,6 +166,8 @@ class KtorActionDispatcher(
                 }
                 circuitBreaker.recordFailure(hostKey)
             } catch (e: Exception) {
+                span.recordException(e)
+                span.setStatus(StatusCode.ERROR, e.message ?: "Dispatch error")
                 circuitBreaker.recordFailure(hostKey)
                 logger.warn(
                     "Action dispatch attempt {}/{} failed for executionId={} url={}: {}",
@@ -161,6 +177,8 @@ class KtorActionDispatcher(
                     statusCode = null,
                     errorMessage = e.message ?: e::class.simpleName ?: "Unknown dispatch error"
                 )
+            } finally {
+                span.end()
             }
 
             if (attempt < maxAttempts) {
