@@ -6,6 +6,8 @@ RUN gradle installDist --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=builder /app/build/install/ktor-sec ./
+RUN addgroup -S sec && adduser -S sec -G sec
+COPY --from=builder --chown=sec:sec /app/build/install/ktor-sec ./
+USER sec
 EXPOSE 8080
 ENTRYPOINT ["./bin/ktor-sec"]

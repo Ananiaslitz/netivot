@@ -23,6 +23,7 @@ spec:
         prometheus.io/path: "/metrics"
         prometheus.io/port: "{{ .Values.service.port }}"
     spec:
+      serviceAccountName: {{ .Release.Name }}-ktor-sec
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
@@ -58,21 +59,25 @@ spec:
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           startupProbe:
             httpGet:
-              path: /health
+              path: /health/ready
               port: http
             failureThreshold: 12
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: http
             initialDelaySeconds: 15
             periodSeconds: 10
           readinessProbe:
             httpGet:
-              path: /health
+              path: /health/ready
               port: http
             initialDelaySeconds: 10
             periodSeconds: 5

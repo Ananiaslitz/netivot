@@ -170,6 +170,23 @@ fun Application.secModule(
     }
 
     routing {
+        get("/health/live") {
+            call.respondText("OK", status = HttpStatusCode.OK)
+        }
+        get("/health/ready") {
+            val dbOk = runCatching {
+                dataSource.connection.use { conn ->
+                    conn.createStatement().use { st ->
+                        st.executeQuery("SELECT 1").use { rs -> rs.next() }
+                    }
+                }
+            }.getOrDefault(false)
+            if (dbOk) {
+                call.respondText("OK", status = HttpStatusCode.OK)
+            } else {
+                call.respondText("DB_UNAVAILABLE", status = HttpStatusCode.ServiceUnavailable)
+            }
+        }
         get("/health") {
             val dbOk = runCatching {
                 dataSource.connection.use { conn ->

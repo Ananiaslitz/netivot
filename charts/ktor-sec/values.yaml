@@ -27,6 +27,10 @@ pdb:
   enabled: true
   minAvailable: 1
 
+serviceMonitor:
+  enabled: false
+  interval: 15s
+
 env:
   PORT: "8080"
   TIMEOUT_POLL_INTERVAL_MS: "500"
