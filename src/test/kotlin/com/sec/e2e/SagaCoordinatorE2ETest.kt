@@ -344,6 +344,11 @@ class SagaCoordinatorE2ETest {
         val docsResp = client.get("/docs")
         assertEquals(HttpStatusCode.OK, docsResp.status)
         assertTrue(docsResp.bodyAsText().contains("SwaggerUIBundle"))
+
+        val liveResp = client.get("/health/live")
+        assertEquals(HttpStatusCode.OK, liveResp.status)
+        val readyResp = client.get("/health/ready")
+        assertEquals(HttpStatusCode.OK, readyResp.status)
     }
 
     @Test
@@ -384,11 +389,15 @@ class SagaCoordinatorE2ETest {
         val compensated = json.decodeFromString(ExecutionSnapshotResponse.serializer(), compResp.bodyAsText())
         assertEquals(ExecutionStatus.COMPENSATED, compensated.status)
 
-        // Wait briefly for OutboxPublisherWorker to deliver to WireMock /outbox-webhook
+        // Wait briefly for OutboxPublisherWorker to deliver CloudEvents 1.0 to WireMock /outbox-webhook
         var outboxDelivered = false
         for (i in 1..20) {
-            val count = wireMock.findAll(postRequestedFor(urlEqualTo("/outbox-webhook"))).size
-            if (count > 0) {
+            val requests = wireMock.findAll(postRequestedFor(urlEqualTo("/outbox-webhook")))
+            if (requests.isNotEmpty()) {
+                val first = requests.first()
+                assertTrue(first.getHeader("Content-Type").contains("application/cloudevents+json"))
+                assertTrue(first.bodyAsString.contains(""""specversion":"1.0""""))
+                assertTrue(first.bodyAsString.contains("dev.ktorsec.saga."))
                 outboxDelivered = true
                 break
             }
