@@ -17,18 +17,36 @@ import javax.crypto.spec.SecretKeySpec
 class SensitiveDataProtector(
     private val maskedFields: Set<String> = emptySet(),
     encryptionKeyBase64: String? = null,
+    encryptionKeys: Map<String, String> = emptyMap(),
+    activeKeyId: String? = null,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) {
     private val random = SecureRandom()
-    private val secretKey: SecretKey? = encryptionKeyBase64?.takeIf { it.isNotBlank() }?.let { b64 ->
-        val raw = Base64.getDecoder().decode(b64)
-        require(raw.size == 16 || raw.size == 24 || raw.size == 32) {
-            "AES key must be 128, 192, or 256 bits (got ${raw.size * 8} bits)"
+    private val keyRing: Map<String, SecretKey>
+    private val currentKeyId: String?
+
+    init {
+        val parsed = linkedMapOf<String, SecretKey>()
+        encryptionKeys.forEach { (id, b64) ->
+            if (b64.isNotBlank()) parsed[id] = decodeAesKey(b64)
         }
-        SecretKeySpec(raw, "AES")
+        if (!encryptionKeyBase64.isNullOrBlank() && !parsed.containsKey("v1")) {
+            parsed["v1"] = decodeAesKey(encryptionKeyBase64)
+        }
+        keyRing = parsed
+        currentKeyId = when {
+            keyRing.isEmpty() -> null
+            !activeKeyId.isNullOrBlank() -> {
+                require(keyRing.containsKey(activeKeyId)) {
+                    "Active encryption key id '$activeKeyId' not found in keyRing (${keyRing.keys})"
+                }
+                activeKeyId
+            }
+            else -> keyRing.keys.last()
+        }
     }
 
-    val isEncryptionEnabled: Boolean get() = secretKey != null
+    val isEncryptionEnabled: Boolean get() = currentKeyId != null
 
     fun maskForAudit(obj: JsonObject): JsonObject {
         if (maskedFields.isEmpty()) return obj
@@ -40,8 +58,9 @@ class SensitiveDataProtector(
      * preserving sensitive values needed after ASYNC_WAIT or during compensation.
      */
     fun encryptForStorage(obj: JsonObject): JsonObject {
-        val key = secretKey ?: return obj
-        return encryptObject(obj, key)
+        val keyId = currentKeyId ?: return obj
+        val key = keyRing.getValue(keyId)
+        return encryptObject(obj, keyId, key)
     }
 
     /**
@@ -49,17 +68,23 @@ class SensitiveDataProtector(
      */
     fun protectAuditPayload(obj: JsonObject): JsonObject {
         val masked = maskForAudit(obj)
-        val key = secretKey ?: return masked
-        return encryptObject(masked, key)
+        val keyId = currentKeyId ?: return masked
+        val key = keyRing.getValue(keyId)
+        return encryptObject(masked, keyId, key)
     }
 
     fun unprotectFromStorage(rawJson: String): JsonObject {
         val parsed = json.decodeFromString(JsonObject.serializer(), rawJson)
         val encValue = parsed[ENC_FIELD]?.jsonPrimitive?.content ?: return parsed
-        if (!encValue.startsWith("v1:")) return parsed
-        val key = secretKey
-            ?: throw IllegalStateException("Encrypted payload encountered but ENCRYPTION_KEY_BASE64 is not configured")
-        val combined = Base64.getDecoder().decode(encValue.removePrefix("v1:"))
+        val sepIdx = encValue.indexOf(':')
+        if (sepIdx <= 0) return parsed
+
+        val keyId = encValue.substring(0, sepIdx)
+        val payloadB64 = encValue.substring(sepIdx + 1)
+        val key = keyRing[keyId]
+            ?: throw IllegalStateException("Encrypted payload uses key '$keyId' which is not in the configured keyRing")
+
+        val combined = Base64.getDecoder().decode(payloadB64)
         val iv = combined.copyOfRange(0, GCM_IV_BYTES)
         val ciphertext = combined.copyOfRange(GCM_IV_BYTES, combined.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -68,7 +93,7 @@ class SensitiveDataProtector(
         return json.decodeFromString(JsonObject.serializer(), String(plaintext, Charsets.UTF_8))
     }
 
-    private fun encryptObject(obj: JsonObject, key: SecretKey): JsonObject {
+    private fun encryptObject(obj: JsonObject, keyId: String, key: SecretKey): JsonObject {
         val plaintext = json.encodeToString(JsonObject.serializer(), obj).toByteArray(Charsets.UTF_8)
         val iv = ByteArray(GCM_IV_BYTES).also { random.nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -77,7 +102,7 @@ class SensitiveDataProtector(
         val combined = ByteArray(iv.size + ciphertext.size)
         System.arraycopy(iv, 0, combined, 0, iv.size)
         System.arraycopy(ciphertext, 0, combined, iv.size, ciphertext.size)
-        val encoded = "v1:" + Base64.getEncoder().encodeToString(combined)
+        val encoded = "$keyId:" + Base64.getEncoder().encodeToString(combined)
         return buildJsonObject {
             put(ENC_FIELD, JsonPrimitive(encoded))
         }
@@ -101,6 +126,14 @@ class SensitiveDataProtector(
         else -> el
     }
 
+    private fun decodeAesKey(b64: String): SecretKey {
+        val raw = Base64.getDecoder().decode(b64.trim())
+        require(raw.size == 16 || raw.size == 24 || raw.size == 32) {
+            "AES key must be 128, 192, or 256 bits (got ${raw.size * 8} bits)"
+        }
+        return SecretKeySpec(raw, "AES")
+    }
+
     companion object {
         private const val ENC_FIELD = "_enc"
         private const val GCM_IV_BYTES = 12
@@ -113,8 +146,22 @@ class SensitiveDataProtector(
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
                 ?: emptySet()
-            val key = System.getenv("ENCRYPTION_KEY_BASE64")
-            return SensitiveDataProtector(maskedFields = fields, encryptionKeyBase64 = key)
+            val singleKey = System.getenv("ENCRYPTION_KEY_BASE64")
+            val keysEnv = System.getenv("ENCRYPTION_KEYS")
+                ?.split(",")
+                ?.mapNotNull { entry ->
+                    val idx = entry.indexOf(':')
+                    if (idx > 0) entry.substring(0, idx).trim() to entry.substring(idx + 1).trim() else null
+                }
+                ?.toMap()
+                ?: emptyMap()
+            val activeId = System.getenv("ENCRYPTION_ACTIVE_KEY_ID")?.takeIf { it.isNotBlank() }
+            return SensitiveDataProtector(
+                maskedFields = fields,
+                encryptionKeyBase64 = singleKey,
+                encryptionKeys = keysEnv,
+                activeKeyId = activeId
+            )
         }
     }
 }
