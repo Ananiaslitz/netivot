@@ -27,5 +27,5 @@ jobs:
       - name: Validate workflow definitions
         run: gradle validateWorkflows --no-daemon
 
-      - name: Run unit & Testcontainers E2E tests
+      - name: Run all module unit & Testcontainers E2E tests
         run: gradle test --no-daemon
