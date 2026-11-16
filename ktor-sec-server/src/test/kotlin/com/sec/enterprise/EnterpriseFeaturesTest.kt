@@ -2,6 +2,7 @@ package com.sec.enterprise
 
 import com.sec.domain.engine.GraphValidator
 import com.sec.domain.model.WorkflowValidationException
+import com.sec.infrastructure.security.JwksKeyProvider
 import com.sec.infrastructure.security.JwtVerifier
 import com.sec.infrastructure.security.SecRole
 import com.sec.infrastructure.security.SensitiveDataProtector
@@ -9,12 +10,15 @@ import com.sec.infrastructure.yaml.YamlWorkflowLoader
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.security.KeyPairGenerator
+import java.security.interfaces.RSAPublicKey
 import java.util.Base64
 
 class EnterpriseFeaturesTest {
@@ -100,6 +104,66 @@ class EnterpriseFeaturesTest {
             algorithm = "none"
         )
         assertNull(JwtVerifier.verify(badAlgToken, secret, expectedIssuer = "ktor-sec"))
+    }
+
+    @Test
+    fun `SensitiveDataProtector should support zero-downtime key ring rotation across v1 and v2`() {
+        val keyV1 = Base64.getEncoder().encodeToString(ByteArray(32) { 1 })
+        val keyV2 = Base64.getEncoder().encodeToString(ByteArray(32) { 2 })
+
+        val protectorV1 = SensitiveDataProtector(encryptionKeys = mapOf("v1" to keyV1), activeKeyId = "v1")
+        val payload = buildJsonObject { put("pix_key", JsonPrimitive("diego@pix.com")) }
+        val encryptedV1 = protectorV1.encryptForStorage(payload)
+        assertTrue(encryptedV1["_enc"]!!.jsonPrimitive.content.startsWith("v1:"))
+
+        // Rotate active key to v2 while retaining v1 in keyRing
+        val protectorV2 = SensitiveDataProtector(
+            encryptionKeys = mapOf("v1" to keyV1, "v2" to keyV2),
+            activeKeyId = "v2"
+        )
+        val encryptedV2 = protectorV2.encryptForStorage(payload)
+        assertTrue(encryptedV2["_enc"]!!.jsonPrimitive.content.startsWith("v2:"))
+
+        // Both v1 and v2 payloads must decrypt cleanly
+        assertEquals(JsonPrimitive("diego@pix.com"), protectorV2.unprotectFromStorage(encryptedV1.toString())["pix_key"])
+        assertEquals(JsonPrimitive("diego@pix.com"), protectorV2.unprotectFromStorage(encryptedV2.toString())["pix_key"])
+    }
+
+    @Test
+    fun `JwtVerifier should verify RS256 tokens via JwksKeyProvider and enforce audience`() {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pubKey = keyPair.public as RSAPublicKey
+        val jwksProvider = JwksKeyProvider(staticKeys = mapOf("kid-2026" to pubKey))
+
+        val token = JwtVerifier.signRsaForTest(
+            subject = "oidc-svc",
+            tenantId = "unicred-coop-1",
+            roles = setOf(SecRole.SEC_EXECUTOR),
+            privateKey = keyPair.private,
+            kid = "kid-2026",
+            issuer = "https://idp.unicred.local",
+            audience = "ktor-sec-api"
+        )
+
+        val principal = JwtVerifier.verify(
+            token = token,
+            jwksProvider = jwksProvider,
+            expectedIssuer = "https://idp.unicred.local",
+            expectedAudience = "ktor-sec-api"
+        )
+        assertNotNull(principal)
+        assertEquals("unicred-coop-1", principal!!.tenantId)
+        assertTrue(SecRole.SEC_EXECUTOR in principal.roles)
+
+        // Wrong audience must be rejected
+        assertNull(
+            JwtVerifier.verify(
+                token = token,
+                jwksProvider = jwksProvider,
+                expectedIssuer = "https://idp.unicred.local",
+                expectedAudience = "wrong-aud"
+            )
+        )
     }
 
     @Test

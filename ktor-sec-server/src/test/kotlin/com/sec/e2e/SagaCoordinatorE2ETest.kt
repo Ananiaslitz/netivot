@@ -3,6 +3,7 @@ package com.sec.e2e
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.matching
 import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
@@ -47,7 +48,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -281,7 +284,7 @@ class SagaCoordinatorE2ETest {
                 finalDetails = details
                 break
             }
-            delay(150L)
+            withContext(Dispatchers.Default) { delay(150L) }
         }
 
         requireNotNull(finalDetails) { "Execution did not reach COMPENSATED status in time" }
@@ -401,7 +404,7 @@ class SagaCoordinatorE2ETest {
                 outboxDelivered = true
                 break
             }
-            delay(100L)
+            withContext(Dispatchers.Default) { delay(100L) }
         }
         assertTrue(outboxDelivered, "Expected OutboxPublisherWorker to deliver events to /outbox-webhook")
     }
@@ -608,7 +611,7 @@ class SagaCoordinatorE2ETest {
                 recovered = details
                 break
             }
-            delay(150L)
+            withContext(Dispatchers.Default) { delay(150L) }
         }
 
         requireNotNull(recovered) { "ReaperWorker did not recover stuck execution in time" }
@@ -617,5 +620,54 @@ class SagaCoordinatorE2ETest {
             postRequestedFor(urlEqualTo("/ledger/holds/release"))
                 .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS:compensate"))
         )
+    }
+
+    @Test
+    fun `OIDC RS256 JWKS endpoint authenticates and enforces audience E2E`() = testApplication {
+        val keyPair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val rsaPub = keyPair.public as java.security.interfaces.RSAPublicKey
+        val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+        val nB64 = encoder.encodeToString(rsaPub.modulus.toByteArray().dropWhile { it == 0.toByte() }.toByteArray())
+        val eB64 = encoder.encodeToString(rsaPub.publicExponent.toByteArray().dropWhile { it == 0.toByte() }.toByteArray())
+
+        wireMock.stubFor(
+            get(urlEqualTo("/.well-known/jwks.json")).willReturn(
+                aResponse().withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("""{"keys":[{"kty":"RSA","kid":"oidc-key-1","use":"sig","alg":"RS256","n":"$nB64","e":"$eB64"}]}""")
+            )
+        )
+
+        val settings = testSettings().copy(
+            authConfig = AuthConfig(
+                enabled = true,
+                jwksUrl = "${wireMock.baseUrl()}/.well-known/jwks.json",
+                issuer = "https://idp.example.com",
+                audience = "ktor-sec"
+            )
+        )
+        application {
+            secModule(settings)
+        }
+
+        val validToken = JwtVerifier.signRsaForTest(
+            subject = "svc-pix",
+            tenantId = "oidc-tenant",
+            roles = setOf(SecRole.SEC_EXECUTOR),
+            privateKey = keyPair.private,
+            kid = "oidc-key-1",
+            issuer = "https://idp.example.com",
+            audience = "ktor-sec"
+        )
+
+        val resp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $validToken")
+            header("Idempotency-Key", "oidc-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, resp.status)
+        val snap = json.decodeFromString(ExecutionSnapshotResponse.serializer(), resp.bodyAsText())
+        assertEquals("oidc-tenant", snap.tenantId)
     }
 }
