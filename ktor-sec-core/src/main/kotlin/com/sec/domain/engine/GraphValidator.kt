@@ -34,7 +34,7 @@ class GraphValidator(
             )
         }
 
-        // 3. Verify transitions, targets, on_timeout, and CEL syntax
+        // 3. Verify transitions, targets, shadowing, on_timeout, and CEL syntax
         for ((stateName, node) in definition.states) {
             if (node.type == StateType.ASYNC_WAIT) {
                 if (node.timeoutMs == null || node.timeoutMs <= 0) {
@@ -64,7 +64,17 @@ class GraphValidator(
                 )
             }
 
+            var seenUnconditional = false
             for (transition in node.transitions) {
+                if (seenUnconditional) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' state '$stateName' has unreachable shadowed transition to '${transition.target}' after an unconditional transition"
+                    )
+                }
+                if (transition.condition == null) {
+                    seenUnconditional = true
+                }
+
                 if (transition.target != WorkflowDefinition.COMPENSATE_TARGET &&
                     !definition.states.containsKey(transition.target)
                 ) {
@@ -84,50 +94,74 @@ class GraphValidator(
             }
         }
 
-        // 4. Verify reachability from initialState (no dead states) and at least one reachable END state
-        validateReachabilityAndTermination(definition)
+        // 4. Verify forward reachability from initialState AND co-reachability to END/COMPENSATE (no dead-ends/livelocks)
+        validateReachabilityAndCoReachability(definition)
 
         // 5. Reject infinite cycles without a wait (async_wait) or terminal (end) state (iterative DFS)
         detectSynchronousCycles(definition)
     }
 
-    private fun validateReachabilityAndTermination(definition: WorkflowDefinition) {
+    private fun validateReachabilityAndCoReachability(definition: WorkflowDefinition) {
         val visited = HashSet<String>(definition.states.size)
         val queue = ArrayDeque<String>()
         visited.add(definition.initialState)
         queue.addLast(definition.initialState)
 
-        var endReachable = false
+        // Build reverse adjacency graph G^T for co-reachability check
+        val reverseAdj = HashMap<String, MutableList<String>>(definition.states.size)
+        val coQueue = ArrayDeque<String>()
+        val coReachable = HashSet<String>(definition.states.size)
+
         while (queue.isNotEmpty()) {
             val stateName = queue.removeFirst()
             val node = definition.states[stateName] ?: continue
-            if (node.type == StateType.END) {
-                endReachable = true
-            }
+            var canTerminateDirectly = node.type == StateType.END
 
             for (transition in node.transitions) {
                 val target = transition.target
-                if (target != WorkflowDefinition.COMPENSATE_TARGET && visited.add(target)) {
-                    queue.addLast(target)
+                if (target == WorkflowDefinition.COMPENSATE_TARGET) {
+                    canTerminateDirectly = true
+                } else {
+                    reverseAdj.getOrPut(target) { mutableListOf() }.add(stateName)
+                    if (visited.add(target)) queue.addLast(target)
                 }
             }
 
             val onTimeout = node.onTimeout
-            if (onTimeout != null && onTimeout != WorkflowDefinition.COMPENSATE_TARGET && visited.add(onTimeout)) {
-                queue.addLast(onTimeout)
+            if (onTimeout != null) {
+                if (onTimeout == WorkflowDefinition.COMPENSATE_TARGET) {
+                    canTerminateDirectly = true
+                } else {
+                    reverseAdj.getOrPut(onTimeout) { mutableListOf() }.add(stateName)
+                    if (visited.add(onTimeout)) queue.addLast(onTimeout)
+                }
             }
-        }
 
-        if (!endReachable) {
-            throw WorkflowValidationException(
-                "Workflow '${definition.name}' has no reachable 'end' state from initial_state '${definition.initialState}'"
-            )
+            if (canTerminateDirectly && coReachable.add(stateName)) {
+                coQueue.addLast(stateName)
+            }
         }
 
         val unreachable = definition.states.keys - visited
         if (unreachable.isNotEmpty()) {
             throw WorkflowValidationException(
                 "Workflow '${definition.name}' contains unreachable dead states: ${unreachable.sorted()}"
+            )
+        }
+
+        while (coQueue.isNotEmpty()) {
+            val curr = coQueue.removeFirst()
+            for (pred in reverseAdj[curr].orEmpty()) {
+                if (coReachable.add(pred)) {
+                    coQueue.addLast(pred)
+                }
+            }
+        }
+
+        val deadEnds = visited - coReachable
+        if (deadEnds.isNotEmpty()) {
+            throw WorkflowValidationException(
+                "Workflow '${definition.name}' contains dead-end states with no path to an end/compensate state: ${deadEnds.sorted()}"
             )
         }
     }

@@ -17,9 +17,11 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 class ConditionEvaluator(
-    private val maxCacheSize: Int = 1024
+    private val maxCacheSize: Int = 1024,
+    private val maxExpressionLength: Int = 2048
 ) {
 
     private val compiler = CelCompilerFactory.standardCelCompilerBuilder()
@@ -29,16 +31,26 @@ class ConditionEvaluator(
 
     private val runtime = CelRuntimeFactory.standardCelRuntimeBuilder().build()
 
-    // Bounded LRU cache to prevent unbounded heap growth
-    private val programCache: MutableMap<String, CelRuntime.Program> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, CelRuntime.Program>(128, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CelRuntime.Program>?): Boolean {
-                return size > maxCacheSize
+    // Lock-free fast-path reads via ConcurrentHashMap, bounded eviction via LRU order set
+    private val fastCache = ConcurrentHashMap<String, CelRuntime.Program>(128)
+    private val lruOrder: MutableMap<String, Boolean> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Boolean>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
+                val shouldRemove = size > maxCacheSize
+                if (shouldRemove && eldest != null) {
+                    fastCache.remove(eldest.key)
+                }
+                return shouldRemove
             }
         }
     )
 
     fun validateSyntax(expression: String) {
+        if (expression.length > maxExpressionLength) {
+            throw ConditionEvaluationException(
+                "CEL expression length (${expression.length}) exceeds max ($maxExpressionLength)"
+            )
+        }
         try {
             compileAndCache(expression)
         } catch (e: CelValidationException) {
@@ -46,7 +58,10 @@ class ConditionEvaluator(
         }
     }
 
-    fun preparePayload(contextData: JsonObject): Map<String, Any?> = toCelMap(contextData)
+    /**
+     * Returns a lazy Map adapter over JsonObject, converting only keys actually read by CEL.
+     */
+    fun preparePayload(contextData: JsonObject): Map<String, Any?> = LazyJsonMap(contextData)
 
     fun evaluate(expression: String, contextData: JsonObject): Boolean {
         return evaluatePrepared(expression, preparePayload(contextData))
@@ -71,34 +86,69 @@ class ConditionEvaluator(
     }
 
     private fun compileAndCache(expression: String): CelRuntime.Program {
-        synchronized(programCache) {
-            programCache[expression]?.let { return it }
+        fastCache[expression]?.let { return it }
+        if (expression.length > maxExpressionLength) {
+            throw ConditionEvaluationException("CEL expression exceeds max length ($maxExpressionLength)")
         }
         val ast = compiler.compile(expression).ast
         val program = runtime.createProgram(ast)
-        synchronized(programCache) {
-            programCache.putIfAbsent(expression, program)
-            return programCache[expression] ?: program
+        val existing = fastCache.putIfAbsent(expression, program)
+        if (existing == null) {
+            synchronized(lruOrder) { lruOrder[expression] = true }
+            return program
+        }
+        return existing
+    }
+
+    private class LazyJsonMap(private val obj: JsonObject) : AbstractMap<String, Any?>() {
+        private val memo = HashMap<String, Any?>()
+
+        override val entries: Set<Map.Entry<String, Any?>>
+            get() = obj.entries.map { (k, _) ->
+                java.util.AbstractMap.SimpleImmutableEntry(k, get(k))
+            }.toSet()
+
+        override fun containsKey(key: String): Boolean = obj.containsKey(key)
+
+        override fun get(key: String): Any? {
+            if (!obj.containsKey(key)) return null
+            if (memo.containsKey(key)) return memo[key]
+            val converted = toCelValue(obj.getValue(key))
+            memo[key] = converted
+            return converted
         }
     }
 
-    private fun toCelMap(jsonObject: JsonObject): Map<String, Any?> {
-        return jsonObject.entries.associate { (key, value) -> key to toCelValue(value) }
+    private class LazyJsonList(private val arr: JsonArray) : AbstractList<Any?>() {
+        private val memo = arrayOfNulls<Any?>(arr.size)
+        private val initialized = BooleanArray(arr.size)
+
+        override val size: Int get() = arr.size
+
+        override fun get(index: Int): Any? {
+            if (!initialized[index]) {
+                memo[index] = toCelValue(arr[index])
+                initialized[index] = true
+            }
+            return memo[index]
+        }
     }
 
-    private fun toCelValue(element: JsonElement): Any? {
-        return when (element) {
-            is JsonNull -> null
-            is JsonObject -> toCelMap(element)
-            is JsonArray -> element.map { toCelValue(it) }
-            is JsonPrimitive -> {
-                if (element.isString) {
-                    element.content
-                } else {
-                    element.booleanOrNull
-                        ?: element.longOrNull
-                        ?: element.doubleOrNull
-                        ?: element.content
+    companion object {
+        private fun toCelValue(element: JsonElement): Any? {
+            return when (element) {
+                is JsonNull -> null
+                is JsonObject -> LazyJsonMap(element)
+                is JsonArray -> LazyJsonList(element)
+                is JsonPrimitive -> {
+                    if (element.isString) {
+                        element.content
+                    } else {
+                        element.booleanOrNull
+                            ?: element.longOrNull
+                            ?: element.doubleOrNull
+                            ?: element.content
+                    }
                 }
             }
         }
