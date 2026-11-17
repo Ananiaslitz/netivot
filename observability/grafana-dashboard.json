@@ -1,34 +1,71 @@
 {
+  "uid": "ktor-sec-overview",
   "title": "ktor-sec — Saga Execution Coordinator",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
   "panels": [
     {
+      "id": 1,
       "type": "timeseries",
-      "title": "Executions Started (req/s)",
+      "title": "Sagas Started (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum by (workflow) (rate(ktor_sec_executions_started_total[1m]))" }
+        { "expr": "sum by (workflow) (rate(ktor_sec_executions_started_total[1m]))", "legendFormat": "{{workflow}}" }
       ]
     },
     {
+      "id": 2,
       "type": "timeseries",
-      "title": "Executions Finished by Status",
+      "title": "Sagas Finished by Status",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum by (workflow, status) (rate(ktor_sec_executions_finished_total[1m]))" }
+        { "expr": "sum by (workflow, status) (rate(ktor_sec_executions_finished_total[1m]))", "legendFormat": "{{workflow}} ({{status}})" }
       ]
     },
     {
+      "id": 3,
       "type": "timeseries",
       "title": "Compensations by Result",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "sum by (workflow, result) (rate(ktor_sec_compensations_total[5m]))" }
+        { "expr": "sum by (workflow, result) (rate(ktor_sec_compensations_total[5m]))", "legendFormat": "{{workflow}} ({{result}})" }
       ]
     },
     {
+      "id": 4,
       "type": "timeseries",
       "title": "Step Latency p99 (seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "histogram_quantile(0.99, sum by (le, workflow, state) (rate(ktor_sec_step_duration_seconds_bucket[5m])))" }
+        { "expr": "histogram_quantile(0.99, sum by (le, workflow, state) (rate(ktor_sec_step_duration_seconds_bucket[5m])))", "legendFormat": "{{workflow}}/{{state}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HTTP Requests Rate (RED)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (route, status) (rate(ktor_http_server_requests_seconds_count[1m]))", "legendFormat": "{{route}} [{{status}}]" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "HikariCP Connection Pool",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "active" },
+        { "expr": "hikaricp_connections_idle", "legendFormat": "idle" },
+        { "expr": "hikaricp_connections_pending", "legendFormat": "pending" }
       ]
     }
   ]

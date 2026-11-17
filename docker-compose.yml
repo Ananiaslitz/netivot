@@ -44,3 +44,29 @@ services:
       SPI_BASE_URL: "http://wiremock:8080"
       PIX_CORE_BASE_URL: "http://wiremock:8080"
       TIMEOUT_POLL_INTERVAL_MS: "500"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: ktor-sec-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
+    depends_on:
+      - ktor-sec
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: ktor-sec-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana-dashboard.json:/var/lib/grafana/dashboards/ktor-sec-dashboard.json:ro
+    depends_on:
+      - prometheus
