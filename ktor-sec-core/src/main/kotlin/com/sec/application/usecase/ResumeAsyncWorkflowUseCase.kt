@@ -30,13 +30,6 @@ class ResumeAsyncWorkflowUseCase(
             throw ExecutionNotFoundException("Execution with correlationId '$correlationId' not found")
         }
 
-        if (!idempotencyKey.isNullOrBlank()) {
-            val isNew = executionRepository.tryRecordResumeIdempotency(idempotencyKey, execution.id)
-            if (!isNew) {
-                return execution
-            }
-        }
-
         val definition = definitionRepository.findByNameAndVersion(
             name = execution.workflowName,
             version = execution.workflowVersion
@@ -45,7 +38,7 @@ class ResumeAsyncWorkflowUseCase(
         )
 
         return executionSemaphore.withPermit {
-            sagaEngine.resume(execution, definition, event, data)
+            sagaEngine.resume(execution, definition, event, data, idempotencyKey)
         }
     }
 }

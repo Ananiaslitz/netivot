@@ -11,7 +11,8 @@ data class ActionSpec(
     val method: String = "POST",
     val url: String,
     val timeoutMs: Long = 5000L,
-    val retries: Int = 0
+    val retries: Int = 0,
+    val compensation: ActionSpec? = null
 )
 
 data class Transition(

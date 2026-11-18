@@ -21,7 +21,8 @@ data class YamlActionDto(
     val url: String,
     @SerialName("timeout_ms")
     val timeoutMs: Long = 5000L,
-    val retries: Int = 0
+    val retries: Int = 0,
+    val compensation: YamlActionDto? = null
 )
 
 @Serializable
@@ -160,7 +161,8 @@ class YamlWorkflowLoader(
             method = method.uppercase(),
             url = resolvePlaceholders(url),
             timeoutMs = timeoutMs,
-            retries = retries
+            retries = retries,
+            compensation = compensation?.toDomain()
         )
     }
 

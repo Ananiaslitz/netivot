@@ -88,7 +88,8 @@ class KtorActionDispatcher(
         executionId: UUID,
         idempotencyKey: String,
         traceId: String?,
-        payload: JsonObject
+        payload: JsonObject,
+        fencingToken: Long?
     ): ActionResult {
         val hostKey = runCatching { URI(action.url).authority ?: action.url }.getOrDefault(action.url)
         if (!circuitBreaker.allowRequest(hostKey)) {
@@ -118,6 +119,9 @@ class KtorActionDispatcher(
                             contentType(ContentType.Application.Json)
                             header("Idempotency-Key", idempotencyKey)
                             header("X-Execution-Id", executionId.toString())
+                            if (fencingToken != null) {
+                                header("X-Fencing-Token", fencingToken.toString())
+                            }
                             if (!traceId.isNullOrBlank()) {
                                 header("X-Trace-Id", traceId)
                                 if (W3C_TRACEPARENT_REGEX.matches(traceId)) {

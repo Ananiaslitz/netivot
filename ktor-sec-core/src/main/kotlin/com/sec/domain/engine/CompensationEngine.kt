@@ -1,5 +1,6 @@
 package com.sec.domain.engine
 
+import com.sec.domain.model.ActionSpec
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionStatus
@@ -43,12 +44,28 @@ class CompensationEngine(
             payload = reasonPayload
         )
 
-        val completedSteps = executionRepository.findCompletedStepsDescending(execution.id)
-        for (stepEvent in completedSteps) {
-            val stateNode = definition.states[stepEvent.stateName] ?: continue
-            val compensationAction = stateNode.compensation ?: continue
+        val allEvents = executionRepository.findEvents(execution.id)
+        val alreadyCompensatedStates = allEvents
+            .filter { it.eventType == EventType.COMPENSATED && it.payload.isNotEmpty() }
+            .map { it.stateName }
+            .toSet()
 
-            val idempotencyKey = "${execution.id}:${stepEvent.stateName}:compensate"
+        val completedSteps = executionRepository.findCompletedStepsDescending(execution.id)
+        val stepCounts = completedSteps.groupingBy { it.stateName }.eachCount()
+
+        for (stepEvent in completedSteps) {
+            if (stepEvent.stateName in alreadyCompensatedStates) {
+                logger.info("Skipping already compensated step '{}' for executionId={}", stepEvent.stateName, execution.id)
+                continue
+            }
+
+            val compensationAction = resolveCompensationAction(definition, stepEvent.stateName) ?: continue
+            val idempotencyKey = if ((stepCounts[stepEvent.stateName] ?: 1) > 1) {
+                "${execution.id}:${stepEvent.stateName}:${stepEvent.sequenceNum}:compensate"
+            } else {
+                "${execution.id}:${stepEvent.stateName}:compensate"
+            }
+
             logger.info(
                 "Dispatching compensation for executionId={} state={} idempotencyKey={}",
                 execution.id, stepEvent.stateName, idempotencyKey
@@ -60,11 +77,16 @@ class CompensationEngine(
                     executionId = execution.id,
                     idempotencyKey = idempotencyKey,
                     traceId = current.traceId,
-                    payload = current.contextData
+                    payload = current.contextData,
+                    fencingToken = current.version
                 )
             ) {
                 is ActionResult.Success -> {
                     val mergedContext = JsonMerge.merge(current.contextData, result.body)
+                    val auditPayload = JsonMerge.merge(
+                        result.body,
+                        buildJsonObject { put("compensated_seq", JsonPrimitive(stepEvent.sequenceNum)) }
+                    )
                     current = executionRepository.updateAndAppendEvent(
                         execution = current.copy(
                             contextData = mergedContext,
@@ -72,7 +94,7 @@ class CompensationEngine(
                         ),
                         stateName = stepEvent.stateName,
                         eventType = EventType.COMPENSATED,
-                        payload = result.body
+                        payload = auditPayload
                     )
                 }
 
@@ -109,5 +131,17 @@ class CompensationEngine(
             eventType = EventType.COMPENSATED,
             payload = buildJsonObject { put("status", JsonPrimitive("ALL_COMPENSATED")) }
         )
+    }
+
+    private fun resolveCompensationAction(definition: WorkflowDefinition, stateName: String): ActionSpec? {
+        definition.states[stateName]?.compensation?.let { return it }
+        val marker = ":branch-"
+        val idx = stateName.indexOf(marker)
+        if (idx > 0) {
+            val parentState = stateName.substring(0, idx)
+            val branchIndex = stateName.substring(idx + marker.length).toIntOrNull() ?: return null
+            return definition.states[parentState]?.branches?.getOrNull(branchIndex)?.compensation
+        }
+        return null
     }
 }

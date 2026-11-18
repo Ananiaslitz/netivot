@@ -23,6 +23,7 @@ interface ActionDispatcherPort {
         executionId: UUID,
         idempotencyKey: String,
         traceId: String?,
-        payload: JsonObject
+        payload: JsonObject,
+        fencingToken: Long? = null
     ): ActionResult
 }

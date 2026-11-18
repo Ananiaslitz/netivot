@@ -154,7 +154,8 @@ class SagaEngine(
         execution: Execution,
         definition: WorkflowDefinition,
         eventName: String,
-        data: JsonObject
+        data: JsonObject,
+        idempotencyKey: String? = null
     ): Execution {
         if (execution.status != ExecutionStatus.WAITING_ASYNC) {
             throw InvalidExecutionStateException(
@@ -173,7 +174,7 @@ class SagaEngine(
         )
         val mergedContext = JsonMerge.merge(execution.contextData, eventOverlay)
 
-        val resumed = executionRepository.updateAndAppendEvent(
+        val resumed = executionRepository.resumeWithIdempotency(
             execution = execution.copy(
                 status = ExecutionStatus.RUNNING,
                 contextData = mergedContext,
@@ -181,9 +182,9 @@ class SagaEngine(
                 updatedAt = Instant.now()
             ),
             stateName = node.name,
-            eventType = EventType.ASYNC_RESUMED,
-            payload = eventOverlay
-        )
+            payload = eventOverlay,
+            idempotencyKey = idempotencyKey
+        ) ?: return executionRepository.findById(execution.id) ?: execution
 
         val target = resolveNextTarget(node, resumed.contextData)
         if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
@@ -266,25 +267,48 @@ class SagaEngine(
         val results = coroutineScope {
             node.branches.mapIndexed { idx, branch ->
                 async {
-                    actionDispatcher.dispatch(
+                    idx to actionDispatcher.dispatch(
                         action = branch,
                         executionId = execution.id,
                         idempotencyKey = "${execution.id}:${node.name}:branch-$idx",
                         traceId = execution.traceId,
-                        payload = execution.contextData
+                        payload = execution.contextData,
+                        fencingToken = execution.version
                     )
                 }
             }.awaitAll()
         }
 
-        val firstFailure = results.filterIsInstance<ActionResult.Failure>().firstOrNull()
+        var currentExec = execution
+        val successes = results.filter { it.second is ActionResult.Success }
+        val firstFailure = results.mapNotNull { it.second as? ActionResult.Failure }.firstOrNull()
+
+        if (successes.isNotEmpty()) {
+            val overlays = successes.map { (it.second as ActionResult.Success).body }
+            val mergedContext = JsonMerge.mergeAll(currentExec.contextData, overlays)
+            currentExec = currentExec.copy(contextData = mergedContext, updatedAt = Instant.now())
+
+            // Persist STEP_OK for individual branches that define compensation (or on partial failure)
+            for ((idx, res) in successes) {
+                val branchSpec = node.branches[idx]
+                if (branchSpec.compensation != null) {
+                    currentExec = executionRepository.updateAndAppendEvent(
+                        execution = currentExec,
+                        stateName = "${node.name}:branch-$idx",
+                        eventType = EventType.STEP_OK,
+                        payload = (res as ActionResult.Success).body
+                    )
+                }
+            }
+        }
+
         if (firstFailure != null) {
             val failurePayload = buildJsonObject {
                 put("error", JsonPrimitive(firstFailure.errorMessage))
                 firstFailure.statusCode?.let { put("status_code", JsonPrimitive(it)) }
             }
             val failed = executionRepository.updateAndAppendEvent(
-                execution = execution.copy(updatedAt = Instant.now()),
+                execution = currentExec.copy(updatedAt = Instant.now()),
                 stateName = node.name,
                 eventType = EventType.STEP_FAILED,
                 payload = failurePayload
@@ -297,18 +321,13 @@ class SagaEngine(
             return null
         }
 
-        var mergedContext = execution.contextData
-        var aggregatedOverlay = JsonObject(emptyMap())
-        for (success in results.filterIsInstance<ActionResult.Success>()) {
-            mergedContext = JsonMerge.merge(mergedContext, success.body)
-            aggregatedOverlay = JsonMerge.merge(aggregatedOverlay, success.body)
-        }
+        val aggregatedOverlay = JsonMerge.mergeAll(
+            JsonObject(emptyMap()),
+            successes.map { (it.second as ActionResult.Success).body }
+        )
 
         return executionRepository.updateAndAppendEvent(
-            execution = execution.copy(
-                contextData = mergedContext,
-                updatedAt = Instant.now()
-            ),
+            execution = currentExec.copy(updatedAt = Instant.now()),
             stateName = node.name,
             eventType = EventType.STEP_OK,
             payload = aggregatedOverlay
@@ -334,7 +353,8 @@ class SagaEngine(
             executionId = execution.id,
             idempotencyKey = idempotencyKey,
             traceId = execution.traceId,
-            payload = execution.contextData
+            payload = execution.contextData,
+            fencingToken = execution.version
         )
         metrics.recordStepDuration(definition.name, node.name, System.currentTimeMillis() - startMs)
         return when (result) {

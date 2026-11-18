@@ -173,67 +173,106 @@ class PostgresExecutionRepository(
     ): Execution {
         return withContext(Dispatchers.IO) {
             inTransaction { conn ->
-                val now = Instant.now()
-                val auditPayload = toAuditJsonb(payload)
-                val outboxPayload = toEncryptedJsonb(payload)
-                val inserted = conn.prepareStatement(
-                    """
-                    WITH updated AS (
-                        UPDATE workflow_executions
-                        SET current_state = ?,
-                            status = ?,
-                            context_data = ?,
-                            timeout_at = ?,
-                            version = version + 1,
-                            updated_at = ?
-                        WHERE id = ? AND version = ?
-                        RETURNING id
-                    ),
-                    next_seq AS (
-                        SELECT COALESCE(MAX(sequence_num), 0) + 1 AS seq
-                        FROM workflow_events
-                        WHERE execution_id = (SELECT id FROM updated)
-                    ),
-                    inserted_event AS (
-                        INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
-                        SELECT ?, updated.id, next_seq.seq, ?, ?, ?, ?
-                        FROM updated, next_seq
-                        RETURNING execution_id, event_type, created_at
-                    )
-                    INSERT INTO workflow_outbox (id, execution_id, event_type, payload, status, created_at)
-                    SELECT ?, execution_id, event_type, ?, 'PENDING', created_at
-                    FROM inserted_event
-                    """.trimIndent()
-                ).use { ps ->
-                    ps.setString(1, execution.currentState)
-                    ps.setString(2, execution.status.name)
-                    ps.setObject(3, toEncryptedJsonb(execution.contextData))
-                    ps.setTimestamp(4, execution.timeoutAt?.let { Timestamp.from(it) })
-                    ps.setTimestamp(5, Timestamp.from(now))
-                    ps.setObject(6, execution.id)
-                    ps.setLong(7, execution.version)
-                    ps.setObject(8, UuidV7.generate())
-                    ps.setString(9, stateName)
-                    ps.setString(10, eventType.name)
-                    ps.setObject(11, auditPayload)
-                    ps.setTimestamp(12, Timestamp.from(now))
-                    ps.setObject(13, UuidV7.generate())
-                    ps.setObject(14, outboxPayload)
-                    ps.executeUpdate()
-                }
-
-                if (inserted == 0) {
-                    throw OptimisticLockException(
-                        "Concurrent modification detected for executionId=${execution.id} expectedVersion=${execution.version}"
-                    )
-                }
-
-                execution.copy(
-                    version = execution.version + 1,
-                    updatedAt = now
-                )
+                executeCasUpdateAndAppend(conn, execution, stateName, eventType, payload)
             }
         }
+    }
+
+    override suspend fun resumeWithIdempotency(
+        execution: Execution,
+        stateName: String,
+        payload: JsonObject,
+        idempotencyKey: String?
+    ): Execution? {
+        return withContext(Dispatchers.IO) {
+            inTransaction { conn ->
+                if (!idempotencyKey.isNullOrBlank()) {
+                    val recorded = conn.prepareStatement(
+                        """
+                        INSERT INTO resume_idempotency (idempotency_key, execution_id)
+                        VALUES (?, ?)
+                        ON CONFLICT (idempotency_key) DO NOTHING
+                        """.trimIndent()
+                    ).use { ps ->
+                        ps.setString(1, idempotencyKey)
+                        ps.setObject(2, execution.id)
+                        ps.executeUpdate() > 0
+                    }
+                    if (!recorded) {
+                        return@inTransaction null
+                    }
+                }
+                executeCasUpdateAndAppend(conn, execution, stateName, EventType.ASYNC_RESUMED, payload)
+            }
+        }
+    }
+
+    private fun executeCasUpdateAndAppend(
+        conn: Connection,
+        execution: Execution,
+        stateName: String,
+        eventType: EventType,
+        payload: JsonObject
+    ): Execution {
+        val now = Instant.now()
+        val auditPayload = toAuditJsonb(payload)
+        val outboxPayload = toEncryptedJsonb(payload)
+        val inserted = conn.prepareStatement(
+            """
+            WITH updated AS (
+                UPDATE workflow_executions
+                SET current_state = ?,
+                    status = ?,
+                    context_data = ?,
+                    timeout_at = ?,
+                    version = version + 1,
+                    updated_at = ?
+                WHERE id = ? AND version = ?
+                RETURNING id
+            ),
+            next_seq AS (
+                SELECT COALESCE(MAX(sequence_num), 0) + 1 AS seq
+                FROM workflow_events
+                WHERE execution_id = (SELECT id FROM updated)
+            ),
+            inserted_event AS (
+                INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
+                SELECT ?, updated.id, next_seq.seq, ?, ?, ?, ?
+                FROM updated, next_seq
+                RETURNING execution_id, event_type, created_at
+            )
+            INSERT INTO workflow_outbox (id, execution_id, event_type, payload, status, created_at)
+            SELECT ?, execution_id, event_type, ?, 'PENDING', created_at
+            FROM inserted_event
+            """.trimIndent()
+        ).use { ps ->
+            ps.setString(1, execution.currentState)
+            ps.setString(2, execution.status.name)
+            ps.setObject(3, toEncryptedJsonb(execution.contextData))
+            ps.setTimestamp(4, execution.timeoutAt?.let { Timestamp.from(it) })
+            ps.setTimestamp(5, Timestamp.from(now))
+            ps.setObject(6, execution.id)
+            ps.setLong(7, execution.version)
+            ps.setObject(8, UuidV7.generate())
+            ps.setString(9, stateName)
+            ps.setString(10, eventType.name)
+            ps.setObject(11, auditPayload)
+            ps.setTimestamp(12, Timestamp.from(now))
+            ps.setObject(13, UuidV7.generate())
+            ps.setObject(14, outboxPayload)
+            ps.executeUpdate()
+        }
+
+        if (inserted == 0) {
+            throw OptimisticLockException(
+                "Concurrent modification detected for executionId=${execution.id} expectedVersion=${execution.version}"
+            )
+        }
+
+        return execution.copy(
+            version = execution.version + 1,
+            updatedAt = now
+        )
     }
 
     override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
