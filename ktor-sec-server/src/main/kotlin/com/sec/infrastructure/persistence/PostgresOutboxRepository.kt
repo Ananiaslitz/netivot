@@ -30,7 +30,7 @@ class PostgresOutboxRepository(
                         SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
                         FROM workflow_outbox
                         WHERE status = 'PENDING'
-                           OR (status = 'PROCESSING' AND created_at <= NOW() - INTERVAL '60 seconds')
+                           OR (status = 'PROCESSING' AND claimed_at <= NOW() - INTERVAL '60 seconds')
                         ORDER BY created_at ASC
                         FOR UPDATE SKIP LOCKED
                         LIMIT ?
@@ -60,11 +60,13 @@ class PostgresOutboxRepository(
                     }
 
                     if (claimed.isNotEmpty()) {
+                        val now = Instant.now()
                         conn.prepareStatement(
-                            "UPDATE workflow_outbox SET status = 'PROCESSING' WHERE id = ?"
+                            "UPDATE workflow_outbox SET status = 'PROCESSING', claimed_at = ? WHERE id = ?"
                         ).use { ps ->
                             for (msg in claimed) {
-                                ps.setObject(1, msg.id)
+                                ps.setTimestamp(1, Timestamp.from(now))
+                                ps.setObject(2, msg.id)
                                 ps.addBatch()
                             }
                             ps.executeBatch()
@@ -104,6 +106,7 @@ class PostgresOutboxRepository(
                     """
                     UPDATE workflow_outbox
                     SET attempts = attempts + 1,
+                        claimed_at = NULL,
                         status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
                     WHERE id = ?
                     """.trimIndent()
