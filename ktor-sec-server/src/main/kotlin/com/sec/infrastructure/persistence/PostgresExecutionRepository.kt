@@ -275,6 +275,20 @@ class PostgresExecutionRepository(
         )
     }
 
+    override suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
+        return withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    "SELECT 1 FROM resume_idempotency WHERE idempotency_key = ? AND execution_id = ?"
+                ).use { ps ->
+                    ps.setString(1, idempotencyKey)
+                    ps.setObject(2, executionId)
+                    ps.executeQuery().use { rs -> rs.next() }
+                }
+            }
+        }
+    }
+
     override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->

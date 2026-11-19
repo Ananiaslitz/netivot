@@ -30,6 +30,10 @@ class ResumeAsyncWorkflowUseCase(
             throw ExecutionNotFoundException("Execution with correlationId '$correlationId' not found")
         }
 
+        if (!idempotencyKey.isNullOrBlank() && executionRepository.hasResumeIdempotency(idempotencyKey, execution.id)) {
+            return execution
+        }
+
         val definition = definitionRepository.findByNameAndVersion(
             name = execution.workflowName,
             version = execution.workflowVersion
