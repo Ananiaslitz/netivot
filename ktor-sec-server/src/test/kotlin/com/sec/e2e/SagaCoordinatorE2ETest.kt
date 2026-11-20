@@ -242,6 +242,7 @@ class SagaCoordinatorE2ETest {
             postRequestedFor(urlEqualTo("/ledger/holds"))
                 .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS"))
                 .withHeader("X-Trace-Id", equalTo("trace-happy-001"))
+                .withHeader("X-Fencing-Token", matching("\\d+"))
         )
     }
 

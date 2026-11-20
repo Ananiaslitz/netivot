@@ -12,34 +12,38 @@ import org.junit.jupiter.api.Test
 class UuidV7AndJsonMergeTest {
 
     @Test
-    fun `UuidV7 should generate RFC 9562 version 7 variant 2 UUIDs in monotonic order`() {
-        val u1 = UuidV7.generate()
-        Thread.sleep(2)
-        val u2 = UuidV7.generate()
-
-        assertEquals(7, u1.version())
-        assertEquals(2, u1.variant())
-        assertEquals(7, u2.version())
-        assertEquals(2, u2.variant())
-        assertTrue(u2.toString() > u1.toString(), "Expected $u2 > $u1")
+    fun `UuidV7 should generate strictly monotonic RFC 9562 UUIDs even within the same millisecond`() {
+        val uuids = (1..500).map { UuidV7.generate() }
+        for (i in 1 until uuids.size) {
+            assertEquals(7, uuids[i].version())
+            assertEquals(2, uuids[i].variant())
+            assertTrue(uuids[i].toString() > uuids[i - 1].toString(), "Expected ${uuids[i]} > ${uuids[i - 1]}")
+        }
     }
 
     @Test
-    fun `JsonMerge should deep merge nested JsonObjects and enforce maxBytes`() {
+    fun `JsonMerge should deep merge nested JsonObjects, support mergeAll, and enforce maxBytes and maxDepth`() {
         val base = buildJsonObject {
             put("nested", buildJsonObject { put("a", JsonPrimitive(1)) })
         }
-        val overlay = buildJsonObject {
+        val overlay1 = buildJsonObject {
             put("nested", buildJsonObject { put("b", JsonPrimitive(2)) })
         }
+        val overlay2 = buildJsonObject {
+            put("extra", JsonPrimitive("ok"))
+        }
 
-        val merged = JsonMerge.merge(base, overlay)
+        val merged = JsonMerge.mergeAll(base, listOf(overlay1, overlay2))
         val nested = merged["nested"]!!.jsonObject
         assertEquals(JsonPrimitive(1), nested["a"])
         assertEquals(JsonPrimitive(2), nested["b"])
+        assertEquals(JsonPrimitive("ok"), merged["extra"])
 
         assertThrows(WorkflowValidationException::class.java) {
-            JsonMerge.merge(base, overlay, maxBytes = 10)
+            JsonMerge.merge(base, overlay1, maxBytes = 10)
+        }
+        assertThrows(WorkflowValidationException::class.java) {
+            JsonMerge.merge(base, overlay1, maxDepth = 0)
         }
     }
 }

@@ -166,6 +166,65 @@ class GraphValidatorTest {
     }
 
     @Test
+    fun `should reject workflow with shadowed transition after catch-all`() {
+        val def = WorkflowDefinition(
+            name = "shadowed",
+            version = "1.0.0",
+            initialState = "START",
+            states = mapOf(
+                "START" to StateNode(
+                    name = "START",
+                    type = StateType.TASK,
+                    transitions = listOf(
+                        Transition(condition = null, target = "END_OK"),
+                        Transition(condition = "payload.ok == true", target = "END_OK")
+                    )
+                ),
+                "END_OK" to StateNode(name = "END_OK", type = StateType.END, terminalStatus = ExecutionStatus.COMPLETED)
+            ),
+            checksumSha256 = "abc",
+            rawYaml = ""
+        )
+
+        assertThrows(WorkflowValidationException::class.java) {
+            validator.validate(def)
+        }
+    }
+
+    @Test
+    fun `should reject workflow with dead-end async_wait state`() {
+        val def = WorkflowDefinition(
+            name = "dead-end-wait",
+            version = "1.0.0",
+            initialState = "START",
+            states = mapOf(
+                "START" to StateNode(
+                    name = "START",
+                    type = StateType.TASK,
+                    transitions = listOf(
+                        Transition(condition = "payload.ok == true", target = "END_OK"),
+                        Transition(target = "TRAPPED_WAIT")
+                    )
+                ),
+                "TRAPPED_WAIT" to StateNode(
+                    name = "TRAPPED_WAIT",
+                    type = StateType.ASYNC_WAIT,
+                    timeoutMs = 1000L,
+                    onTimeout = "TRAPPED_WAIT",
+                    transitions = listOf(Transition(target = "TRAPPED_WAIT"))
+                ),
+                "END_OK" to StateNode(name = "END_OK", type = StateType.END, terminalStatus = ExecutionStatus.COMPLETED)
+            ),
+            checksumSha256 = "abc",
+            rawYaml = ""
+        )
+
+        assertThrows(WorkflowValidationException::class.java) {
+            validator.validate(def)
+        }
+    }
+
+    @Test
     fun `should load and validate bundled pix-cashout and pix-refund workflows`() {
         val loader = YamlWorkflowLoader(validator) { "http://localhost:8081" }
         val dir = java.io.File("../ktor-sec-server/src/main/resources/workflows")
