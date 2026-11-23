@@ -21,6 +21,7 @@ import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.TextMapSetter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -169,6 +170,8 @@ class KtorActionDispatcher(
                     return lastFailure
                 }
                 circuitBreaker.recordFailure(hostKey)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 span.recordException(e)
                 span.setStatus(StatusCode.ERROR, e.message ?: "Dispatch error")

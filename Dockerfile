@@ -13,7 +13,7 @@ RUN gradle :ktor-sec-server:installDist --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S sec && adduser -S sec -G sec
+RUN addgroup -S -g 1000 sec && adduser -S -u 1000 -G sec sec
 COPY --from=builder --chown=sec:sec /app/ktor-sec-server/build/install/ktor-sec-server ./
 USER sec
 EXPOSE 8080

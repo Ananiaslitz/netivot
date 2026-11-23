@@ -82,8 +82,8 @@ data class AppSettings(
     val envOverrides: Map<String, String> = emptyMap(),
     val startTimeoutWorker: Boolean = true,
     val startReaperWorker: Boolean = true,
-    val startOutboxWorker: Boolean = false,
-    val startRetentionWorker: Boolean = false
+    val startOutboxWorker: Boolean = System.getenv("START_OUTBOX_WORKER")?.toBooleanStrictOrNull() ?: false,
+    val startRetentionWorker: Boolean = System.getenv("START_RETENTION_WORKER")?.toBooleanStrictOrNull() ?: false
 )
 
 fun main() {
@@ -99,7 +99,7 @@ fun Application.secModule(
     customActionDispatcher: ActionDispatcherPort? = null,
     customOutboxDispatcher: OutboxDispatcherPort? = null
 ) {
-    initOpenTelemetry()
+    val otelSdk = initOpenTelemetry()
 
     val appJson = Json {
         ignoreUnknownKeys = true
@@ -173,6 +173,7 @@ fun Application.secModule(
         reaperWorker.stop()
         outboxWorker.stop()
         retentionWorker.stop()
+        runCatching { otelSdk?.shutdown() }
     }
 
     routing {
@@ -217,7 +218,7 @@ fun Application.secModule(
     }
 }
 
-private fun initOpenTelemetry() {
+private fun initOpenTelemetry(): OpenTelemetrySdk? {
     if (GlobalOpenTelemetry.get() == io.opentelemetry.api.OpenTelemetry.noop()) {
         val resource = Resource.getDefault().merge(
             Resource.create(
@@ -237,6 +238,8 @@ private fun initOpenTelemetry() {
             .setTracerProvider(tracerProviderBuilder.build())
             .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
             .build()
-        runCatching { GlobalOpenTelemetry.set(sdk) }
+        val registered = runCatching { GlobalOpenTelemetry.set(sdk) }.isSuccess
+        return if (registered) sdk else null
     }
+    return null
 }
