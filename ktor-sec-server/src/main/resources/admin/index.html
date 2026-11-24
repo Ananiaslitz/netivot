@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ktor-sec Admin Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">
+          S
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white">ktor-sec <span class="text-emerald-400 font-medium">Admin Console</span></h1>
+          <p class="text-xs text-slate-400">Saga Execution Coordinator &mdash; Live DAG, Event Audit &amp; Operations</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <input id="jwt-input" type="password" placeholder="Optional Bearer JWT"
+          class="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-200 w-44 focus:outline-none focus:border-emerald-500"
+          onchange="saveToken(this.value)" />
+        <label class="flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800/80 px-2.5 py-1.5 rounded-md cursor-pointer select-none">
+          <input id="auto-refresh" type="checkbox" class="accent-emerald-500" onchange="toggleAutoRefresh()" />
+          Auto-refresh (5s)
+        </label>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">Swagger UI</a>
+        <a href="http://localhost:3000" target="_blank" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">Grafana</a>
+        <a href="/metrics" target="_blank" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">Metrics</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+    <!-- Toast Banner -->
+    <div id="toast" class="hidden rounded-lg px-4 py-3 text-sm font-medium border transition-all"></div>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Loaded Workflows</p>
+        <p id="kpi-workflows" class="text-2xl font-bold text-white mt-1">-</p>
+      </div>
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Listed Executions</p>
+        <p id="kpi-total" class="text-2xl font-bold text-white mt-1">-</p>
+      </div>
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-amber-400/90 uppercase tracking-wider">Waiting Async</p>
+        <p id="kpi-waiting" class="text-2xl font-bold text-amber-400 mt-1">-</p>
+      </div>
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-emerald-400/90 uppercase tracking-wider">Completed</p>
+        <p id="kpi-completed" class="text-2xl font-bold text-emerald-400 mt-1">-</p>
+      </div>
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-rose-400/90 uppercase tracking-wider">Compensated / Failed</p>
+        <p id="kpi-failed" class="text-2xl font-bold text-rose-400 mt-1">-</p>
+      </div>
+    </section>
+
+    <!-- Main Grid: Executions Table + DAG -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Executions Panel -->
+      <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 class="font-semibold text-base text-white">Saga Executions</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-workflow" onchange="loadExecutions()" class="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs">
+              <option value="">All workflows</option>
+            </select>
+            <select id="filter-status" onchange="loadExecutions()" class="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs">
+              <option value="">All statuses</option>
+              <option value="RUNNING">RUNNING</option>
+              <option value="WAITING_ASYNC">WAITING_ASYNC</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="COMPENSATED">COMPENSATED</option>
+              <option value="FAILED">FAILED</option>
+              <option value="COMPENSATING">COMPENSATING</option>
+              <option value="COMPENSATION_FAILED">COMPENSATION_FAILED</option>
+            </select>
+            <input id="filter-tenant" type="text" placeholder="Tenant (all)" onchange="loadExecutions()"
+              class="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs w-28" />
+            <button onclick="loadExecutions()" class="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800 uppercase tracking-wider">
+              <tr>
+                <th class="py-2.5 pr-2">Execution</th>
+                <th class="py-2.5 pr-2">Workflow</th>
+                <th class="py-2.5 pr-2">Tenant</th>
+                <th class="py-2.5 pr-2">State</th>
+                <th class="py-2.5 pr-2">Status</th>
+                <th class="py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="exec-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+          <p id="empty-msg" class="hidden text-center text-slate-500 py-8 text-xs">No executions match the current filters.</p>
+        </div>
+      </div>
+
+      <!-- DAG Viewer -->
+      <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-xl p-5 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="font-semibold text-base text-white">State Machine DAG</h2>
+            <p id="dag-subtitle" class="text-xs text-slate-400">Select a workflow or execution to highlight state</p>
+          </div>
+          <select id="wf-select" onchange="selectedHighlightState=null; loadMermaid()" class="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs"></select>
+        </div>
+        <div id="mermaid-box" class="bg-white rounded-lg p-4 overflow-auto flex-1 min-h-[320px] flex items-center justify-center text-slate-900"></div>
+      </div>
+    </section>
+
+    <!-- Execution Inspector: Timeline + Context JSON -->
+    <section id="details-panel" class="hidden bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="font-semibold text-base text-white">Execution Inspector</h2>
+          <p class="text-xs text-slate-400 font-mono mt-0.5">
+            ID: <span id="detail-id" class="text-emerald-400"></span>
+            &bull; Correlation: <span id="detail-corr" class="text-slate-300"></span>
+            &bull; Version: <span id="detail-ver" class="text-slate-300"></span>
+          </p>
+        </div>
+        <button onclick="copyContext()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium">Copy Context JSON</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Ordered Event Timeline</h3>
+          <ol id="event-timeline" class="relative border-l border-slate-700 ml-2 space-y-3"></ol>
+        </div>
+        <div class="lg:col-span-5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Current Context Data</h3>
+          <pre id="detail-context" class="bg-slate-950 border border-slate-800 p-3.5 rounded-lg text-xs overflow-auto max-h-96 text-emerald-300 font-mono"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Force Compensate Modal -->
+  <div id="compensate-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 space-y-4">
+      <h3 class="text-base font-bold text-amber-400">Confirm Force Compensation</h3>
+      <p class="text-xs text-slate-300">
+        This will trigger LIFO compensation across all completed steps for execution:
+        <span id="modal-exec-id" class="font-mono text-white block mt-1"></span>
+      </p>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Audit Reason</label>
+        <input id="modal-reason" type="text" value="Manual operator cancellation"
+          class="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeCompensateModal()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs">Cancel</button>
+        <button onclick="confirmCompensate()" class="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Execute Compensation</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose' });
+
+    let selectedHighlightState = null;
+    let pendingCompensateId = null;
+    let autoRefreshTimer = null;
+    let lastContextJson = '{}';
+
+    document.getElementById('jwt-input').value = sessionStorage.getItem('ktor_sec_jwt') || '';
+
+    function saveToken(val) {
+      sessionStorage.setItem('ktor_sec_jwt', val.trim());
+      loadWorkflows();
+      loadExecutions();
+    }
+
+    function authHeaders(extra = {}) {
+      const token = (sessionStorage.getItem('ktor_sec_jwt') || '').trim();
+      const headers = { ...extra };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      return headers;
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'rounded-lg px-4 py-3 text-sm font-medium border ' +
+        (isError ? 'bg-rose-950/70 border-rose-700 text-rose-200' : 'bg-emerald-950/70 border-emerald-700 text-emerald-200');
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4500);
+    }
+
+    function statusBadge(status) {
+      const map = {
+        COMPLETED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        WAITING_ASYNC: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        RUNNING: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+        COMPENSATING: 'bg-purple-500/15 text-purple-300 border-purple-500/40',
+        COMPENSATED: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+        FAILED: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        COMPENSATION_FAILED: 'bg-red-500/20 text-red-300 border-red-500/50'
+      };
+      const cls = map[status] || 'bg-slate-800 text-slate-300 border-slate-700';
+      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${cls}">${status}</span>`;
+    }
+
+    async function loadWorkflows() {
+      const res = await fetch('/v1/workflows', { headers: authHeaders() });
+      if (!res.ok) return;
+      const wfs = await res.json();
+      document.getElementById('kpi-workflows').textContent = wfs.length;
+
+      const wfSel = document.getElementById('wf-select');
+      const filterWf = document.getElementById('filter-workflow');
+      const prevFilter = filterWf.value;
+
+      wfSel.innerHTML = wfs.map(w => `<option value="${w.name}">${w.name} (${w.version})</option>`).join('');
+      filterWf.innerHTML = '<option value="">All workflows</option>' + wfs.map(w => `<option value="${w.name}">${w.name}</option>`).join('');
+      filterWf.value = prevFilter;
+      if (wfs.length) loadMermaid();
+    }
+
+    async function loadMermaid() {
+      const name = document.getElementById('wf-select').value;
+      if (!name) return;
+      const res = await fetch('/v1/admin/workflows/' + name + '/mermaid', { headers: authHeaders() });
+      if (!res.ok) return;
+      let text = await res.text();
+      if (selectedHighlightState) {
+        text += `\n    style ${selectedHighlightState} fill:#10b981,stroke:#047857,stroke-width:3px,color:#ffffff`;
+        document.getElementById('dag-subtitle').textContent = `Highlighted state: ${selectedHighlightState}`;
+      } else {
+        document.getElementById('dag-subtitle').textContent = `Workflow: ${name}`;
+      }
+      const { svg } = await mermaid.render('graph-' + Date.now(), text);
+      document.getElementById('mermaid-box').innerHTML = svg;
+    }
+
+    async function loadExecutions() {
+      const params = new URLSearchParams({ limit: '50' });
+      const wf = document.getElementById('filter-workflow').value;
+      const st = document.getElementById('filter-status').value;
+      const tn = document.getElementById('filter-tenant').value.trim();
+      if (wf) params.set('workflow', wf);
+      if (st) params.set('status', st);
+      if (tn) params.set('tenant', tn);
+
+      const res = await fetch('/v1/admin/executions?' + params.toString(), { headers: authHeaders() });
+      if (!res.ok) {
+        showToast(`Failed to load executions (HTTP ${res.status})`, true);
+        return;
+      }
+      const list = await res.json();
+
+      document.getElementById('kpi-total').textContent = list.length;
+      document.getElementById('kpi-waiting').textContent = list.filter(e => e.status === 'WAITING_ASYNC').length;
+      document.getElementById('kpi-completed').textContent = list.filter(e => e.status === 'COMPLETED').length;
+      document.getElementById('kpi-failed').textContent = list.filter(e => ['COMPENSATED', 'FAILED', 'COMPENSATION_FAILED'].includes(e.status)).length;
+
+      const tbody = document.getElementById('exec-tbody');
+      const emptyMsg = document.getElementById('empty-msg');
+      if (list.length === 0) {
+        tbody.innerHTML = '';
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+
+      tbody.innerHTML = list.map(e => `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 pr-2 font-mono">
+            <button onclick="inspectExec('${e.execution_id}')" class="text-sky-400 hover:underline font-medium" title="${e.execution_id}">
+              ${e.execution_id.slice(0, 13)}&hellip;
+            </button>
+          </td>
+          <td class="py-2.5 pr-2 font-medium text-slate-200">${e.workflow_name}</td>
+          <td class="py-2.5 pr-2 text-slate-400">${e.tenant_id}</td>
+          <td class="py-2.5 pr-2 font-mono text-slate-300">${e.current_state}</td>
+          <td class="py-2.5 pr-2">${statusBadge(e.status)}</td>
+          <td class="py-2.5 text-right space-x-1 whitespace-nowrap">
+            <button onclick="inspectExec('${e.execution_id}')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[11px]">Inspect</button>
+            <button onclick="openCompensateModal('${e.execution_id}')" class="px-2 py-1 bg-amber-700/80 hover:bg-amber-600 rounded text-[11px] text-white">Compensate</button>
+            <button onclick="retryExec('${e.execution_id}')" class="px-2 py-1 bg-sky-700/80 hover:bg-sky-600 rounded text-[11px] text-white">Retry</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    async function inspectExec(id) {
+      const res = await fetch('/v1/executions/' + id, { headers: authHeaders() });
+      if (!res.ok) {
+        showToast(`Cannot inspect execution (HTTP ${res.status})`, true);
+        return;
+      }
+      const data = await res.json();
+      const exec = data.execution;
+
+      document.getElementById('details-panel').classList.remove('hidden');
+      document.getElementById('detail-id').textContent = exec.execution_id;
+      document.getElementById('detail-corr').textContent = exec.correlation_id;
+      document.getElementById('detail-ver').textContent = 'v' + exec.version;
+
+      lastContextJson = JSON.stringify(exec.context_data, null, 2);
+      document.getElementById('detail-context').textContent = lastContextJson;
+
+      document.getElementById('wf-select').value = exec.workflow_name;
+      selectedHighlightState = exec.current_state;
+      await loadMermaid();
+
+      const timeline = document.getElementById('event-timeline');
+      timeline.innerHTML = data.events.map(ev => `
+        <li class="ml-4">
+          <span class="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-slate-900"></span>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-white">#${ev.sequence_num} &bull; ${ev.event_type} <span class="font-mono text-emerald-400">(${ev.state_name})</span></span>
+              <span class="text-[11px] text-slate-500 font-mono">${ev.created_at}</span>
+            </div>
+            <pre class="mt-2 text-[11px] text-slate-400 overflow-x-auto">${JSON.stringify(ev.payload, null, 2)}</pre>
+          </div>
+        </li>`).join('');
+    }
+
+    function openCompensateModal(id) {
+      pendingCompensateId = id;
+      document.getElementById('modal-exec-id').textContent = id;
+      document.getElementById('compensate-modal').classList.remove('hidden');
+    }
+
+    function closeCompensateModal() {
+      pendingCompensateId = null;
+      document.getElementById('compensate-modal').classList.add('hidden');
+    }
+
+    async function confirmCompensate() {
+      if (!pendingCompensateId) return;
+      const reason = document.getElementById('modal-reason').value || 'Manual operator cancellation';
+      const id = pendingCompensateId;
+      closeCompensateModal();
+      const res = await fetch('/v1/admin/executions/' + id + '/compensate', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ reason })
+      });
+      if (res.ok) {
+        showToast(`Compensation triggered for ${id.slice(0, 13)}...`);
+        await loadExecutions();
+        await inspectExec(id);
+      } else {
+        showToast(`Compensation failed (HTTP ${res.status})`, true);
+      }
+    }
+
+    async function retryExec(id) {
+      const res = await fetch('/v1/admin/executions/' + id + '/retry', {
+        method: 'POST',
+        headers: authHeaders()
+      });
+      if (res.ok) {
+        showToast(`Retry triggered for ${id.slice(0, 13)}...`);
+        await loadExecutions();
+        await inspectExec(id);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(`Retry rejected: ${err.message || 'HTTP ' + res.status}`, true);
+      }
+    }
+
+    function copyContext() {
+      navigator.clipboard.writeText(lastContextJson);
+      showToast('Context JSON copied to clipboard');
+    }
+
+    function toggleAutoRefresh() {
+      const enabled = document.getElementById('auto-refresh').checked;
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      if (enabled) autoRefreshTimer = setInterval(loadExecutions, 5000);
+    }
+
+    loadWorkflows();
+    loadExecutions();
+  </script>
+</body>
+</html>
