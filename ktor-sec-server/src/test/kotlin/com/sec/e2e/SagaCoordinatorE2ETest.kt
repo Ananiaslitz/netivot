@@ -222,6 +222,14 @@ class SagaCoordinatorE2ETest {
         // 4. Query execution & ordered event trail
         val detailsResponse = client.get("/v1/executions/${started.executionId}")
         assertEquals(HttpStatusCode.OK, detailsResponse.status)
+
+        // 5. Resuming an already COMPLETED execution with a new Idempotency-Key returns 409 Conflict
+        val conflictResume = client.post("/v1/workflows/resume/$correlationId") {
+            header("Idempotency-Key", "new-key-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"event": "SPI_CONFIRMED"}""")
+        }
+        assertEquals(HttpStatusCode.Conflict, conflictResume.status)
         val details = json.decodeFromString(ExecutionDetailsResponse.serializer(), detailsResponse.bodyAsText())
         assertEquals(ExecutionStatus.COMPLETED, details.execution.status)
         assertEquals(
