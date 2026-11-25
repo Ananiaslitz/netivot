@@ -16,8 +16,15 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
+
+@Serializable
+data class AdminStatsResponse(
+    val total: Long,
+    val counts: Map<String, Long>
+)
 
 fun Route.adminRoutes(
     adminOperationsUseCase: AdminOperationsUseCase,
@@ -25,6 +32,16 @@ fun Route.adminRoutes(
     json: Json = Json { ignoreUnknownKeys = true }
 ) {
     route("/v1/admin") {
+        get("/stats") {
+            val workflowName = call.request.queryParameters["workflow"]?.takeIf { it.isNotBlank() }
+            val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val tenantId = principalTenant ?: call.request.queryParameters["tenant"]?.takeIf { it.isNotBlank() }
+            val countsMap = adminOperationsUseCase.getStats(workflowName, tenantId)
+            val total = countsMap.values.sum()
+            val stringCounts = ExecutionStatus.entries.associate { it.name to (countsMap[it] ?: 0L) }
+            call.respond(HttpStatusCode.OK, AdminStatsResponse(total = total, counts = stringCounts))
+        }
+
         get("/executions") {
             val statusParam = call.request.queryParameters["status"]?.takeIf { it.isNotBlank() }
             val status = statusParam?.let {
@@ -35,9 +52,11 @@ fun Route.adminRoutes(
             val workflowName = call.request.queryParameters["workflow"]
             val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
             val tenantId = principalTenant ?: call.request.queryParameters["tenant"]
+            val query = call.request.queryParameters["query"] ?: call.request.queryParameters["q"]
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
 
-            val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, limit)
+            val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, query, limit, offset)
                 .map { it.toSnapshotResponse() }
             call.respond(HttpStatusCode.OK, list)
         }

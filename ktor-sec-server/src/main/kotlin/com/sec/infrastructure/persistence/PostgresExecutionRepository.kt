@@ -417,13 +417,19 @@ class PostgresExecutionRepository(
         status: ExecutionStatus?,
         workflowName: String?,
         tenantId: String?,
-        limit: Int
+        query: String?,
+        limit: Int,
+        offset: Int
     ): List<Execution> {
         return withContext(Dispatchers.IO) {
             val conditions = mutableListOf<String>()
             if (status != null) conditions.add("status = ?")
             if (!workflowName.isNullOrBlank()) conditions.add("workflow_name = ?")
             if (!tenantId.isNullOrBlank()) conditions.add("tenant_id = ?")
+            val trimmedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedQuery != null) {
+                conditions.add("(id::text ILIKE ? OR correlation_id ILIKE ? OR idempotency_key ILIKE ?)")
+            }
             val whereClause = if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
 
             dataSource.connection.use { conn ->
@@ -435,18 +441,62 @@ class PostgresExecutionRepository(
                     FROM workflow_executions
                     $whereClause
                     ORDER BY created_at DESC
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                     """.trimIndent()
                 ).use { ps ->
                     var idx = 1
                     if (status != null) ps.setString(idx++, status.name)
                     if (!workflowName.isNullOrBlank()) ps.setString(idx++, workflowName)
                     if (!tenantId.isNullOrBlank()) ps.setString(idx++, tenantId)
-                    ps.setInt(idx, limit.coerceIn(1, 200))
+                    if (trimmedQuery != null) {
+                        val pattern = "%$trimmedQuery%"
+                        ps.setString(idx++, pattern)
+                        ps.setString(idx++, pattern)
+                        ps.setString(idx++, pattern)
+                    }
+                    ps.setInt(idx++, limit.coerceIn(1, 200))
+                    ps.setInt(idx, offset.coerceAtLeast(0))
                     ps.executeQuery().use { rs ->
                         buildList {
                             while (rs.next()) add(rs.toExecution())
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun countByStatus(
+        workflowName: String?,
+        tenantId: String?
+    ): Map<ExecutionStatus, Long> {
+        return withContext(Dispatchers.IO) {
+            val conditions = mutableListOf<String>()
+            if (!workflowName.isNullOrBlank()) conditions.add("workflow_name = ?")
+            if (!tenantId.isNullOrBlank()) conditions.add("tenant_id = ?")
+            val whereClause = if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
+
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    """
+                    SELECT status, COUNT(*) AS cnt
+                    FROM workflow_executions
+                    $whereClause
+                    GROUP BY status
+                    """.trimIndent()
+                ).use { ps ->
+                    var idx = 1
+                    if (!workflowName.isNullOrBlank()) ps.setString(idx++, workflowName)
+                    if (!tenantId.isNullOrBlank()) ps.setString(idx, tenantId)
+                    ps.executeQuery().use { rs ->
+                        val result = mutableMapOf<ExecutionStatus, Long>()
+                        while (rs.next()) {
+                            val rawStatus = rs.getString("status")
+                            runCatching { ExecutionStatus.valueOf(rawStatus) }.getOrNull()?.let { st ->
+                                result[st] = rs.getLong("cnt")
+                            }
+                        }
+                        result
                     }
                 }
             }

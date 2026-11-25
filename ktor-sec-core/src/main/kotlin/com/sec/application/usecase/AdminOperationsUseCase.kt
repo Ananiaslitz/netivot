@@ -22,9 +22,18 @@ class AdminOperationsUseCase(
         status: ExecutionStatus? = null,
         workflowName: String? = null,
         tenantId: String? = null,
-        limit: Int = 50
+        query: String? = null,
+        limit: Int = 50,
+        offset: Int = 0
     ): List<Execution> {
-        return executionRepository.listExecutions(status, workflowName, tenantId, limit)
+        return executionRepository.listExecutions(status, workflowName, tenantId, query, limit, offset)
+    }
+
+    suspend fun getStats(
+        workflowName: String? = null,
+        tenantId: String? = null
+    ): Map<ExecutionStatus, Long> {
+        return executionRepository.countByStatus(workflowName, tenantId)
     }
 
     suspend fun forceCompensate(executionId: UUID, reason: String, tenantId: String? = null): Execution {
