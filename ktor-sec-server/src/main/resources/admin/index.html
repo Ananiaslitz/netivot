@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -39,15 +40,38 @@
     window.__mermaid = mermaid;
   </script>
   <style>
-    .tabular-nums { font-variant-numeric: tabular-nums; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #090d16; }
-    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #334155; }
-    @keyframes shimmer {
-      0% { background-position: -400px 0; }
-      100% { background-position: 400px 0; }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
     }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    @keyframes shimmer {
+      0% {
+        background-position: -400px 0;
+      }
+
+      100% {
+        background-position: 400px 0;
+      }
+    }
+
     .skeleton {
       background: linear-gradient(90deg, #0f172a 25%, #1e293b 50%, #0f172a 75%);
       background-size: 800px 100%;
@@ -55,18 +79,22 @@
     }
   </style>
 </head>
+
 <body class="bg-[#090d16] text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
   <div class="flex min-h-screen">
     <!-- Mobile sidebar backdrop -->
-    <div id="sidebarBackdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-30 hidden lg:hidden"></div>
+    <div id="sidebarBackdrop" onclick="toggleSidebar(false)"
+      class="fixed inset-0 bg-black/60 backdrop-blur-xs z-30 hidden lg:hidden"></div>
 
     <!-- Left Sidebar (240px) -->
-    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 bg-[#0c1220] border-r border-slate-800/80 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+    <aside id="sidebar"
+      class="fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 bg-[#0c1220] border-r border-slate-800/80 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
       <div>
         <!-- Brand -->
         <div class="h-14 px-4 flex items-center justify-between border-b border-slate-800/80">
           <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+            <div
+              class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
               <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
@@ -77,55 +105,92 @@
             </div>
           </div>
           <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-400 hover:text-white p-1">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
         <!-- Nav -->
         <nav class="p-3 space-y-1">
           <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Operations</div>
-          <button onclick="switchView('executions')" id="nav-executions" class="nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-sky-500/10 text-sky-400 border border-sky-500/20">
+          <button onclick="switchView('executions')" id="nav-executions"
+            class="nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-sky-500/10 text-sky-400 border border-sky-500/20">
             <span class="flex items-center gap-2.5">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+              </svg>
               Executions
             </span>
-            <span id="navWaitingBadge" class="hidden px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 tabular-nums">0</span>
+            <span id="navWaitingBadge"
+              class="hidden px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 tabular-nums">0</span>
           </button>
-          <button onclick="switchView('workflows')" id="nav-workflows" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+          <button onclick="switchView('workflows')" id="nav-workflows"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
             Workflows &amp; DAGs
           </button>
-          <button onclick="switchView('simulate')" id="nav-simulate" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <button onclick="switchView('simulate')" id="nav-simulate"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
             Start / Simulate
           </button>
 
-          <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability &amp; API</div>
-          <a href="/docs" target="_blank" rel="noopener" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
+          <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability
+            &amp; API</div>
+          <a href="/docs" target="_blank" rel="noopener"
+            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
             <span class="flex items-center gap-2.5">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
               OpenAPI /docs
             </span>
-            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
           </a>
-          <a href="/metrics" target="_blank" rel="noopener" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
+          <a href="/metrics" target="_blank" rel="noopener"
+            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
             <span class="flex items-center gap-2.5">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
               Prometheus
             </span>
-            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
           </a>
         </nav>
       </div>
 
       <!-- Footer Auth Chip -->
       <div class="p-3 border-t border-slate-800/80 space-y-2">
-        <button onclick="openJwtModal()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs transition-colors">
+        <button onclick="openJwtModal()"
+          class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs transition-colors">
           <span class="flex items-center gap-2 text-slate-300 font-medium">
-            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
             Bearer JWT
           </span>
-          <span id="jwtStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">None</span>
+          <span id="jwtStatusBadge"
+            class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">None</span>
         </button>
         <div class="px-1 text-[11px] text-slate-500 flex items-center justify-between">
           <span>CNCF Console</span>
@@ -137,51 +202,71 @@
     <!-- Main Column -->
     <div class="flex-1 min-w-0 flex flex-col">
       <!-- Top Utility Bar (56px) -->
-      <header class="sticky top-0 z-20 h-14 bg-[#0c1220]/90 backdrop-blur-md border-b border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-3">
+      <header
+        class="sticky top-0 z-20 h-14 bg-[#0c1220]/90 backdrop-blur-md border-b border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 flex-1 min-w-0">
-          <button onclick="toggleSidebar(true)" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          <button onclick="toggleSidebar(true)"
+            class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
           </button>
           <div class="relative flex-1 max-w-md">
-            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none"
+              viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input id="quickSearch" type="text" placeholder="Search execution_id, correlation_id, or idempotency_key..."
               class="w-full bg-slate-950/80 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none transition-colors" />
-            <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs">✕</button>
+            <button id="clearSearchBtn" onclick="clearSearch()"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs">✕</button>
           </div>
         </div>
 
         <div class="flex items-center gap-2.5">
           <!-- Health Indicator -->
-          <div id="healthBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-300">
+          <div id="healthBadge"
+            class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-300">
             <span id="healthDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
             <span id="healthText">Checking</span>
           </div>
 
           <!-- Auto-Refresh Toggle -->
-          <button id="autoRefreshBtn" onclick="toggleAutoRefresh()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors" title="Toggle 5s auto-refresh">
+          <button id="autoRefreshBtn" onclick="toggleAutoRefresh()"
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors"
+            title="Toggle 5s auto-refresh">
             <span id="autoRefreshDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span class="hidden sm:inline">Live 5s</span>
           </button>
 
           <!-- Primary CTA -->
-          <button onclick="openNewExecutionModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm shadow-sky-600/20 transition-colors">
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+          <button onclick="openNewExecutionModal()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm shadow-sky-600/20 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
+            </svg>
             <span>New Execution</span>
           </button>
         </div>
       </header>
 
       <!-- Global Error Banner -->
-      <div id="errorBanner" class="hidden mx-4 lg:mx-6 mt-4 rounded-xl bg-rose-950/50 border border-rose-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div id="errorBanner"
+        class="hidden mx-4 lg:mx-6 mt-4 rounded-xl bg-rose-950/50 border border-rose-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 text-sm text-rose-200">
-          <svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          <svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
           <span id="errorBannerMsg">Failed to load data.</span>
         </div>
         <div class="flex items-center gap-2">
-          <button id="errorJwtBtn" onclick="openJwtModal()" class="hidden px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-medium text-rose-100">Configure JWT</button>
-          <button onclick="refreshAll()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white">Retry</button>
+          <button id="errorJwtBtn" onclick="openJwtModal()"
+            class="hidden px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-medium text-rose-100">Configure
+            JWT</button>
+          <button onclick="refreshAll()"
+            class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white">Retry</button>
         </div>
       </div>
 
@@ -190,30 +275,36 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white tracking-tight">Saga Executions</h1>
-            <p class="text-xs text-slate-400 mt-0.5">Real-time control plane for distributed state machines, async callbacks, and LIFO compensations.</p>
+            <p class="text-xs text-slate-400 mt-0.5">Real-time control plane for distributed state machines, async
+              callbacks, and LIFO compensations.</p>
           </div>
           <div class="text-xs text-slate-500 tabular-nums" id="lastSyncLabel">Last sync: —</div>
         </div>
 
         <!-- Real DB KPI Strip -->
         <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <button onclick="quickFilterStatus('')" class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+          <button onclick="quickFilterStatus('')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
             <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Total Sagas</div>
             <div id="kpiTotal" class="text-2xl font-bold text-white mt-1 tabular-nums">—</div>
           </button>
-          <button onclick="quickFilterStatus('COMPLETED')" class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+          <button onclick="quickFilterStatus('COMPLETED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
             <div class="text-[11px] font-medium uppercase tracking-wider text-emerald-400/90">Completed</div>
             <div id="kpiCompleted" class="text-2xl font-bold text-emerald-400 mt-1 tabular-nums">—</div>
           </button>
-          <button onclick="quickFilterStatus('WAITING_ASYNC')" class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+          <button onclick="quickFilterStatus('WAITING_ASYNC')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
             <div class="text-[11px] font-medium uppercase tracking-wider text-amber-400/90">Waiting Async</div>
             <div id="kpiWaiting" class="text-2xl font-bold text-amber-400 mt-1 tabular-nums">—</div>
           </button>
-          <button onclick="quickFilterStatus('COMPENSATED')" class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+          <button onclick="quickFilterStatus('COMPENSATED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
             <div class="text-[11px] font-medium uppercase tracking-wider text-sky-400/90">Compensated</div>
             <div id="kpiCompensated" class="text-2xl font-bold text-sky-400 mt-1 tabular-nums">—</div>
           </button>
-          <button onclick="quickFilterStatus('FAILED')" class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors col-span-2 sm:col-span-1">
+          <button onclick="quickFilterStatus('FAILED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors col-span-2 sm:col-span-1">
             <div class="text-[11px] font-medium uppercase tracking-wider text-rose-400/90">Failed / Comp. Failed</div>
             <div id="kpiFailed" class="text-2xl font-bold text-rose-400 mt-1 tabular-nums">—</div>
           </button>
@@ -221,7 +312,8 @@
 
         <!-- Filters Toolbar -->
         <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-3 flex flex-wrap items-center gap-2.5">
-          <select id="filterStatus" onchange="applyFilters()" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+          <select id="filterStatus" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
             <option value="">All Statuses</option>
             <option value="RUNNING">RUNNING</option>
             <option value="WAITING_ASYNC">WAITING_ASYNC</option>
@@ -232,23 +324,27 @@
             <option value="COMPENSATION_FAILED">COMPENSATION_FAILED</option>
           </select>
 
-          <select id="filterWorkflow" onchange="applyFilters()" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+          <select id="filterWorkflow" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
             <option value="">All Workflows</option>
           </select>
 
           <input id="filterTenant" type="text" placeholder="Tenant ID..." onchange="applyFilters()"
             class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-sky-500 w-36" />
 
-          <select id="pageSize" onchange="applyFilters()" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+          <select id="pageSize" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
             <option value="25">25 / page</option>
             <option value="50" selected>50 / page</option>
             <option value="100">100 / page</option>
           </select>
 
-          <button onclick="resetAllFilters()" class="px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Clear</button>
+          <button onclick="resetAllFilters()"
+            class="px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Clear</button>
 
           <div class="ml-auto flex items-center gap-2">
-            <button onclick="refreshExecutions()" class="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors">Refresh</button>
+            <button onclick="refreshExecutions()"
+              class="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors">Refresh</button>
           </div>
         </section>
 
@@ -257,7 +353,8 @@
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-3 px-4">Execution / Correlation</th>
                   <th class="py-3 px-4">Workflow</th>
                   <th class="py-3 px-4">Current State</th>
@@ -275,23 +372,35 @@
 
           <!-- Empty State -->
           <div id="executionsEmpty" class="hidden py-14 px-6 text-center">
-            <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500 mb-3">
-              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+            <div
+              class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500 mb-3">
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+              </svg>
             </div>
             <div class="text-sm font-medium text-slate-200">No saga executions found</div>
-            <p class="text-xs text-slate-400 mt-1">Adjust your search or status filters, or trigger a new workflow execution.</p>
+            <p class="text-xs text-slate-400 mt-1">Adjust your search or status filters, or trigger a new workflow
+              execution.</p>
             <div class="mt-4 flex items-center justify-center gap-2">
-              <button onclick="resetAllFilters()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">Clear Filters</button>
-              <button onclick="openNewExecutionModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start New Execution</button>
+              <button onclick="resetAllFilters()"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">Clear
+                Filters</button>
+              <button onclick="openNewExecutionModal()"
+                class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start New
+                Execution</button>
             </div>
           </div>
 
           <!-- Pagination Footer -->
-          <div class="px-4 py-3 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between text-xs text-slate-400">
+          <div
+            class="px-4 py-3 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between text-xs text-slate-400">
             <span id="paginationInfo" class="tabular-nums">Showing 0 items</span>
             <div class="flex items-center gap-2">
-              <button id="prevPageBtn" onclick="changePage(-1)" disabled class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Previous</button>
-              <button id="nextPageBtn" onclick="changePage(1)" disabled class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Next</button>
+              <button id="prevPageBtn" onclick="changePage(-1)" disabled
+                class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Previous</button>
+              <button id="nextPageBtn" onclick="changePage(1)" disabled
+                class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Next</button>
             </div>
           </div>
         </section>
@@ -301,7 +410,8 @@
       <main id="view-workflows" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
         <div>
           <h1 class="text-lg font-semibold text-white tracking-tight">Workflow Definitions &amp; DAGs</h1>
-          <p class="text-xs text-slate-400 mt-0.5">Immutable state machine definitions loaded from YAML and validated at startup.</p>
+          <p class="text-xs text-slate-400 mt-0.5">Immutable state machine definitions loaded from YAML and validated at
+            startup.</p>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div id="workflowsList" class="lg:col-span-4 space-y-3"></div>
@@ -309,15 +419,20 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
               <div>
                 <div id="wfPreviewTitle" class="text-sm font-semibold text-white">Select a workflow</div>
-                <div id="wfPreviewSubtitle" class="text-xs text-slate-400">Click any workflow card on the left to inspect its state machine graph.</div>
+                <div id="wfPreviewSubtitle" class="text-xs text-slate-400">Click any workflow card on the left to
+                  inspect its state machine graph.</div>
               </div>
               <div class="flex items-center gap-1.5">
-                <button onclick="zoomDag('wfDagViewport', 0.15)" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
-                <button onclick="zoomDag('wfDagViewport', -0.15)" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
-                <button onclick="resetDagZoom('wfDagViewport')" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
+                <button onclick="zoomDag('wfDagViewport', 0.15)"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
+                <button onclick="zoomDag('wfDagViewport', -0.15)"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
+                <button onclick="resetDagZoom('wfDagViewport')"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
               </div>
             </div>
-            <div id="wfDagViewport" class="flex-1 overflow-auto mt-3 rounded-lg bg-[#090d16] border border-slate-800/80 p-4 flex items-center justify-center min-h-[380px]">
+            <div id="wfDagViewport"
+              class="flex-1 overflow-auto mt-3 rounded-lg bg-[#090d16] border border-slate-800/80 p-4 flex items-center justify-center min-h-[380px]">
               <span class="text-xs text-slate-500">No workflow selected</span>
             </div>
           </div>
@@ -328,39 +443,48 @@
       <main id="view-simulate" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-4xl w-full mx-auto">
         <div>
           <h1 class="text-lg font-semibold text-white tracking-tight">Start / Simulate Saga</h1>
-          <p class="text-xs text-slate-400 mt-0.5">Dispatch a new workflow execution with explicit idempotency, correlation, and JSON context payload.</p>
+          <p class="text-xs text-slate-400 mt-0.5">Dispatch a new workflow execution with explicit idempotency,
+            correlation, and JSON context payload.</p>
         </div>
         <div class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-5 space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-slate-300 mb-1">Workflow</label>
-              <select id="simWorkflow" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
+              <select id="simWorkflow"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID (optional)</label>
-              <input id="simTenant" type="text" placeholder="e.g. tenant-alpha" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+              <input id="simTenant" type="text" placeholder="e.g. tenant-alpha"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-300 mb-1">Idempotency-Key</label>
               <div class="flex gap-1.5">
-                <input id="simIdemKey" type="text" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
-                <button onclick="document.getElementById('simIdemKey').value = crypto.randomUUID()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">UUID</button>
+                <input id="simIdemKey" type="text"
+                  class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+                <button onclick="document.getElementById('simIdemKey').value = crypto.randomUUID()"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">UUID</button>
               </div>
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-300 mb-1">X-Correlation-Id</label>
               <div class="flex gap-1.5">
-                <input id="simCorrId" type="text" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
-                <button onclick="document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Gen</button>
+                <input id="simCorrId" type="text"
+                  class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+                <button onclick="document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8)"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Gen</button>
               </div>
             </div>
           </div>
           <div>
             <div class="flex items-center justify-between mb-1">
               <label class="text-xs font-medium text-slate-300">Initial Context Payload (JSON)</label>
-              <button onclick="loadSamplePayload('simPayload')" class="text-[11px] text-sky-400 hover:text-sky-300">Load sample payload</button>
+              <button onclick="loadSamplePayload('simPayload')" class="text-[11px] text-sky-400 hover:text-sky-300">Load
+                sample payload</button>
             </div>
-            <textarea id="simPayload" rows="8" oninput="validateJsonField('simPayload', 'simPayloadErr')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+            <textarea id="simPayload" rows="8" oninput="validateJsonField('simPayload', 'simPayloadErr')"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
   "account_id": "acc-12345",
   "amount": 150.00,
   "pix_key": "user@example.com"
@@ -368,7 +492,9 @@
             <div id="simPayloadErr" class="hidden text-xs text-rose-400 mt-1"></div>
           </div>
           <div class="flex justify-end gap-2">
-            <button onclick="submitStartExecution('sim')" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start Execution</button>
+            <button onclick="submitStartExecution('sim')"
+              class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start
+              Execution</button>
           </div>
         </div>
       </main>
@@ -377,28 +503,38 @@
 
   <!-- SLIDE-OVER DRAWER INSPECTOR -->
   <div id="drawerBackdrop" onclick="closeDrawer()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden"></div>
-  <aside id="inspectorDrawer" class="fixed top-0 right-0 z-50 h-screen w-full max-w-3xl bg-[#0c1220] border-l border-slate-800 shadow-2xl flex flex-col translate-x-full transition-transform duration-200">
+  <aside id="inspectorDrawer"
+    class="fixed top-0 right-0 z-50 h-screen w-full max-w-3xl bg-[#0c1220] border-l border-slate-800 shadow-2xl flex flex-col translate-x-full transition-transform duration-200">
     <!-- Drawer Header -->
     <div class="px-5 py-4 border-b border-slate-800 flex items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h2 id="drawerTitle" class="text-sm font-semibold font-mono text-white truncate">—</h2>
-          <button onclick="copyText(currentExecutionId, this)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">Copy ID</button>
+          <button onclick="copyText(currentExecutionId, this)"
+            class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">Copy ID</button>
           <span id="drawerStatusBadge"></span>
         </div>
         <div id="drawerMeta" class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"></div>
       </div>
       <button onclick="closeDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
       </button>
     </div>
 
     <!-- Drawer Action Bar & Sub-tabs -->
-    <div class="px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/40 flex flex-wrap items-center justify-between gap-2">
+    <div
+      class="px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/40 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-1">
-        <button onclick="switchDrawerTab('timeline')" id="dtab-timeline" class="dtab px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30">Timeline</button>
-        <button onclick="switchDrawerTab('dag')" id="dtab-dag" class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Live DAG</button>
-        <button onclick="switchDrawerTab('context')" id="dtab-context" class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Context JSON</button>
+        <button onclick="switchDrawerTab('timeline')" id="dtab-timeline"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30">Timeline</button>
+        <button onclick="switchDrawerTab('dag')" id="dtab-dag"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Live
+          DAG</button>
+        <button onclick="switchDrawerTab('context')" id="dtab-context"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Context
+          JSON</button>
       </div>
       <div id="drawerActions" class="flex items-center gap-2"></div>
     </div>
@@ -413,22 +549,30 @@
         <div class="flex items-center justify-between">
           <span class="text-xs text-slate-400">Active state is highlighted in the workflow graph.</span>
           <div class="flex items-center gap-1.5">
-            <button onclick="zoomDag('drawerDagViewport', 0.15)" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
-            <button onclick="zoomDag('drawerDagViewport', -0.15)" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
-            <button onclick="resetDagZoom('drawerDagViewport')" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
-            <button onclick="toggleFullscreenDag()" class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Fullscreen</button>
+            <button onclick="zoomDag('drawerDagViewport', 0.15)"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
+            <button onclick="zoomDag('drawerDagViewport', -0.15)"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
+            <button onclick="resetDagZoom('drawerDagViewport')"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
+            <button onclick="toggleFullscreenDag()"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Fullscreen</button>
           </div>
         </div>
-        <div id="drawerDagViewport" class="overflow-auto rounded-xl bg-[#090d16] border border-slate-800 p-4 min-h-[360px] flex items-center justify-center"></div>
+        <div id="drawerDagViewport"
+          class="overflow-auto rounded-xl bg-[#090d16] border border-slate-800 p-4 min-h-[360px] flex items-center justify-center">
+        </div>
       </div>
 
       <!-- Tab: Context JSON -->
       <div id="dpanel-context" class="hidden space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs text-slate-400">Merged JSONB execution context</span>
-          <button onclick="copyText(currentContextJson, this)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Copy JSON</button>
+          <button onclick="copyText(currentContextJson, this)"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Copy JSON</button>
         </div>
-        <pre id="drawerContextPre" class="rounded-xl bg-[#090d16] border border-slate-800 p-4 text-xs font-mono text-sky-200 overflow-x-auto leading-relaxed"></pre>
+        <pre id="drawerContextPre"
+          class="rounded-xl bg-[#090d16] border border-slate-800 p-4 text-xs font-mono text-sky-200 overflow-x-auto leading-relaxed"></pre>
       </div>
     </div>
   </aside>
@@ -444,29 +588,35 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Workflow</label>
-            <select id="modalWorkflow" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
+            <select id="modalWorkflow"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID</label>
-            <input id="modalTenant" type="text" placeholder="optional" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+            <input id="modalTenant" type="text" placeholder="optional"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Idempotency-Key</label>
-            <input id="modalIdemKey" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+            <input id="modalIdemKey" type="text"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">X-Correlation-Id</label>
-            <input id="modalCorrId" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+            <input id="modalCorrId" type="text"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
           </div>
         </div>
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="text-xs font-medium text-slate-300">JSON Payload</label>
-            <button onclick="loadSamplePayload('modalPayload')" class="text-[11px] text-sky-400 hover:text-sky-300">Sample</button>
+            <button onclick="loadSamplePayload('modalPayload')"
+              class="text-[11px] text-sky-400 hover:text-sky-300">Sample</button>
           </div>
-          <textarea id="modalPayload" rows="6" oninput="validateJsonField('modalPayload', 'modalPayloadErr')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+          <textarea id="modalPayload" rows="6" oninput="validateJsonField('modalPayload', 'modalPayloadErr')"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
   "account_id": "acc-12345",
   "amount": 150.00,
   "pix_key": "user@example.com"
@@ -475,8 +625,11 @@
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('newExecModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitStartExecution('modal')" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start Saga</button>
+        <button onclick="closeModal('newExecModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitStartExecution('modal')"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start
+          Saga</button>
       </div>
     </div>
   </div>
@@ -491,44 +644,56 @@
       <div class="p-5 space-y-3.5">
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Correlation ID</label>
-          <input id="resumeCorrId" type="text" readonly class="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-400" />
+          <input id="resumeCorrId" type="text" readonly
+            class="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-400" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Event Name</label>
-          <input id="resumeEventName" type="text" value="SPI_CONFIRMED" placeholder="e.g. SPI_CONFIRMED or SPI_REJECTED" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          <input id="resumeEventName" type="text" value="SPI_CONFIRMED" placeholder="e.g. SPI_CONFIRMED or SPI_REJECTED"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Event Data (JSON)</label>
-          <textarea id="resumeData" rows="5" oninput="validateJsonField('resumeData', 'resumeDataErr')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+          <textarea id="resumeData" rows="5" oninput="validateJsonField('resumeData', 'resumeDataErr')"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
   "spi_status": "SETTLED"
 }</textarea>
           <div id="resumeDataErr" class="hidden text-xs text-rose-400 mt-1"></div>
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('resumeModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitResume()" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Send Resume Event</button>
+        <button onclick="closeModal('resumeModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitResume()"
+          class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Send Resume
+          Event</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: FORCE COMPENSATE -->
-  <div id="compensateModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+  <div id="compensateModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-rose-500/30 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-rose-300">Force LIFO Compensation</h3>
         <button onclick="closeModal('compensateModal')" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-3">
-        <p class="text-xs text-slate-300">This will execute all registered compensation actions in reverse order (LIFO) for execution <span id="compTargetId" class="font-mono text-white"></span>.</p>
+        <p class="text-xs text-slate-300">This will execute all registered compensation actions in reverse order (LIFO)
+          for execution <span id="compTargetId" class="font-mono text-white"></span>.</p>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Audit Reason</label>
-          <input id="compReason" type="text" value="Manual compensation triggered from Admin Console" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-rose-500" />
+          <input id="compReason" type="text" value="Manual compensation triggered from Admin Console"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-rose-500" />
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('compensateModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitCompensate()" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirm Compensation</button>
+        <button onclick="closeModal('compensateModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitCompensate()"
+          class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirm
+          Compensation</button>
       </div>
     </div>
   </div>
@@ -541,11 +706,15 @@
         <button onclick="closeModal('retryModal')" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 text-xs text-slate-300">
-        Re-attempt state machine execution from the current state for <span id="retryTargetId" class="font-mono text-white"></span>?
+        Re-attempt state machine execution from the current state for <span id="retryTargetId"
+          class="font-mono text-white"></span>?
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('retryModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitRetry()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Confirm Retry</button>
+        <button onclick="closeModal('retryModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitRetry()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Confirm
+          Retry</button>
       </div>
     </div>
   </div>
@@ -558,14 +727,21 @@
         <button onclick="closeModal('jwtModal')" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-3">
-        <p class="text-xs text-slate-400">Stored locally in your browser (<code class="text-slate-300">localStorage</code>) and sent via <code class="text-slate-300">Authorization: Bearer ...</code> when auth is enabled.</p>
-        <textarea id="jwtInput" rows="4" placeholder="Paste JWT token here..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500"></textarea>
+        <p class="text-xs text-slate-400">Stored locally in your browser (<code
+            class="text-slate-300">localStorage</code>) and sent via <code
+            class="text-slate-300">Authorization: Bearer ...</code> when auth is enabled.</p>
+        <textarea id="jwtInput" rows="4" placeholder="Paste JWT token here..."
+          class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500"></textarea>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-between">
-        <button onclick="clearJwt()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-rose-400">Clear Token</button>
+        <button onclick="clearJwt()"
+          class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-rose-400">Clear Token</button>
         <div class="flex gap-2">
-          <button onclick="closeModal('jwtModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-          <button onclick="saveJwt()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save Token</button>
+          <button onclick="closeModal('jwtModal')"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+          <button onclick="saveJwt()"
+            class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save
+            Token</button>
         </div>
       </div>
     </div>
@@ -622,7 +798,7 @@
               msg = j.message || j.error || txt;
             } catch { msg = txt; }
           }
-        } catch {}
+        } catch { }
         const err = new Error(msg);
         err.status = res.status;
         throw err;
@@ -802,8 +978,8 @@
     }
 
     function actionButtonsHtml(ex) {
-      const id = escapeHtml(ex.executionId);
-      const corr = escapeHtml(ex.correlationId);
+      const id = escapeHtml(ex.execution_id || ex.executionId);
+      const corr = escapeHtml(ex.correlation_id || ex.correlationId);
       const st = ex.status;
       const btns = [];
       if (st === 'WAITING_ASYNC') {
@@ -848,23 +1024,33 @@
           empty.classList.remove('hidden');
         } else {
           empty.classList.add('hidden');
-          body.innerHTML = currentExecutions.map(ex => `
-            <tr onclick="openExecution('${escapeHtml(ex.executionId)}')" class="hover:bg-slate-800/40 cursor-pointer transition-colors">
+          body.innerHTML = currentExecutions.map(ex => {
+            const id = ex.execution_id || ex.executionId;
+            const corr = ex.correlation_id || ex.correlationId;
+            const tenant = ex.tenant_id || ex.tenantId;
+            const wfName = ex.workflow_name || ex.workflowName;
+            const wfVer = ex.workflow_version || ex.workflowVersion;
+            const curState = ex.current_state || ex.currentState;
+            const timeoutAt = ex.timeout_at || ex.timeoutAt;
+            const updatedAt = ex.updated_at || ex.updatedAt;
+            return `
+            <tr onclick="openExecution('${escapeHtml(id)}')" class="hover:bg-slate-800/40 cursor-pointer transition-colors">
               <td class="py-3 px-4">
-                <div class="font-mono text-slate-100 font-medium tabular-nums">${escapeHtml(ex.executionId)}</div>
-                <div class="text-[11px] text-slate-400 font-mono mt-0.5">corr: ${escapeHtml(ex.correlationId)}${ex.tenantId ? ` · tenant: ${escapeHtml(ex.tenantId)}` : ''}</div>
+                <div class="font-mono text-slate-100 font-medium tabular-nums">${escapeHtml(id)}</div>
+                <div class="text-[11px] text-slate-400 font-mono mt-0.5">corr: ${escapeHtml(corr)}${tenant ? ` · tenant: ${escapeHtml(tenant)}` : ''}</div>
               </td>
               <td class="py-3 px-4">
-                <div class="font-medium text-slate-200">${escapeHtml(ex.workflowName)}</div>
-                <div class="text-[11px] text-slate-500 font-mono tabular-nums">v${escapeHtml(ex.workflowVersion)}</div>
+                <div class="font-medium text-slate-200">${escapeHtml(wfName)}</div>
+                <div class="text-[11px] text-slate-500 font-mono tabular-nums">v${escapeHtml(wfVer)}</div>
               </td>
-              <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(ex.currentState)}</td>
+              <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(curState)}</td>
               <td class="py-3 px-4">${statusBadgeHtml(ex.status)}</td>
-              <td class="py-3 px-4">${formatTimeoutChip(ex.timeoutAt, ex.status)}</td>
-              <td class="py-3 px-4 text-slate-400 tabular-nums" title="${escapeHtml(ex.updatedAt)}">${formatRelative(ex.updatedAt)}</td>
+              <td class="py-3 px-4">${formatTimeoutChip(timeoutAt, ex.status)}</td>
+              <td class="py-3 px-4 text-slate-400 tabular-nums" title="${escapeHtml(updatedAt)}">${formatRelative(updatedAt)}</td>
               <td class="py-3 px-4 text-right">${actionButtonsHtml(ex)}</td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
         }
 
         document.getElementById('paginationInfo').textContent =
@@ -925,67 +1111,82 @@
         const details = await apiFetch('/v1/executions/' + encodeURIComponent(executionId));
         const ex = details.execution;
         const events = details.events || [];
+        const exId = ex.execution_id || ex.executionId;
+        const wfName = ex.workflow_name || ex.workflowName;
+        const wfVer = ex.workflow_version || ex.workflowVersion;
+        const corrId = ex.correlation_id || ex.correlationId;
+        const traceId = ex.trace_id || ex.traceId;
+        const tenantId = ex.tenant_id || ex.tenantId;
+        const curState = ex.current_state || ex.currentState;
         currentExecution = ex;
-        currentContextJson = JSON.stringify(ex.contextData || {}, null, 2);
+        currentContextJson = JSON.stringify(ex.context_data || ex.contextData || {}, null, 2);
 
         document.getElementById('drawerStatusBadge').innerHTML = statusBadgeHtml(ex.status);
         document.getElementById('drawerMeta').innerHTML = `
-          <span>Workflow: <strong class="text-slate-200">${escapeHtml(ex.workflowName)}</strong> v${escapeHtml(ex.workflowVersion)}</span>
-          <span class="font-mono">corr: ${escapeHtml(ex.correlationId)}</span>
-          ${ex.traceId ? `<span class="font-mono">trace: ${escapeHtml(ex.traceId)}</span>` : ''}
-          ${ex.tenantId ? `<span>tenant: <strong class="text-slate-200">${escapeHtml(ex.tenantId)}</strong></span>` : ''}
+          <span>Workflow: <strong class="text-slate-200">${escapeHtml(wfName)}</strong> v${escapeHtml(wfVer)}</span>
+          <span class="font-mono">corr: ${escapeHtml(corrId)}</span>
+          ${traceId ? `<span class="font-mono">trace: ${escapeHtml(traceId)}</span>` : ''}
+          ${tenantId ? `<span>tenant: <strong class="text-slate-200">${escapeHtml(tenantId)}</strong></span>` : ''}
         `;
 
         // State-guarded actions in drawer
         const actions = [];
         if (ex.status === 'WAITING_ASYNC') {
-          actions.push(`<button onclick="openResumeModal('${escapeHtml(ex.correlationId)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Resume</button>`);
+          actions.push(`<button onclick="openResumeModal('${escapeHtml(corrId)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Resume</button>`);
         }
         if (ex.status === 'FAILED' || ex.status === 'COMPENSATION_FAILED') {
-          actions.push(`<button onclick="openRetryModal('${escapeHtml(ex.executionId)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Retry</button>`);
+          actions.push(`<button onclick="openRetryModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Retry</button>`);
         }
         if (['RUNNING', 'WAITING_ASYNC', 'FAILED', 'COMPENSATION_FAILED'].includes(ex.status)) {
-          actions.push(`<button onclick="openCompensateModal('${escapeHtml(ex.executionId)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Compensate</button>`);
+          actions.push(`<button onclick="openCompensateModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Compensate</button>`);
         }
-        actions.push(`<button onclick="openExecution('${escapeHtml(ex.executionId)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Refresh</button>`);
+        actions.push(`<button onclick="openExecution('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Refresh</button>`);
         document.getElementById('drawerActions').innerHTML = actions.join('');
 
         // Render Timeline
         const evColor = {
+          WORKFLOW_STARTED: 'border-slate-600/60 bg-slate-800/60 text-slate-200',
           STEP_OK: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
           ASYNC_WAIT: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+          ASYNC_WAITING: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
           ASYNC_RESUMED: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
           STEP_FAILED: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+          COMPENSATION_STARTED: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
           COMPENSATED: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300',
           COMPENSATION_FAILED: 'border-rose-500/50 bg-rose-600/15 text-rose-200',
-          TIMEOUT: 'border-orange-500/40 bg-orange-500/10 text-orange-300'
+          TIMEOUT: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+          TIMED_OUT: 'border-orange-500/40 bg-orange-500/10 text-orange-300'
         };
 
         document.getElementById('dpanel-timeline').innerHTML = events.length === 0
           ? '<div class="text-xs text-slate-500 py-8 text-center">No events recorded yet.</div>'
           : events.map(ev => {
-              const badgeCls = evColor[ev.eventType] || 'border-slate-700 bg-slate-800 text-slate-300';
-              const payloadPretty = escapeHtml(JSON.stringify(ev.payload || {}, null, 2));
-              return `
+            const evType = ev.event_type || ev.eventType;
+            const seqNum = ev.sequence_num ?? ev.sequenceNum;
+            const stName = ev.state_name || ev.stateName;
+            const created = ev.created_at || ev.createdAt;
+            const badgeCls = evColor[evType] || 'border-slate-700 bg-slate-800 text-slate-300';
+            const payloadPretty = escapeHtml(JSON.stringify(ev.payload || {}, null, 2));
+            return `
                 <div class="rounded-xl bg-[#090d16] border border-slate-800/90 p-3.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                      <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-400 tabular-nums">#${escapeHtml(ev.sequenceNum)}</span>
-                      <span class="font-mono text-xs font-semibold text-white">${escapeHtml(ev.stateName)}</span>
-                      <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeCls}">${escapeHtml(ev.eventType)}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-400 tabular-nums">#${escapeHtml(seqNum)}</span>
+                      <span class="font-mono text-xs font-semibold text-white">${escapeHtml(stName)}</span>
+                      <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeCls}">${escapeHtml(evType)}</span>
                     </div>
-                    <span class="text-[11px] text-slate-500 font-mono tabular-nums">${escapeHtml(ev.createdAt)}</span>
+                    <span class="text-[11px] text-slate-500 font-mono tabular-nums">${escapeHtml(created)}</span>
                   </div>
                   <pre class="mt-2.5 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800/70 text-[11px] font-mono text-slate-300 overflow-x-auto">${payloadPretty}</pre>
                 </div>
               `;
-            }).join('');
+          }).join('');
 
         // Context JSON
         document.getElementById('drawerContextPre').textContent = currentContextJson;
 
         // Render Live DAG
-        renderMermaidInto('drawerDagViewport', ex.workflowName, ex.currentState, ex.status);
+        renderMermaidInto('drawerDagViewport', wfName, curState, ex.status);
       } catch (err) {
         showToast('Failed to load execution: ' + err.message, 'error');
       }
@@ -1016,12 +1217,12 @@
           const safeState = highlightState.replace(/[^a-zA-Z0-9_-]/g, '');
           const fill = status === 'COMPLETED' ? '#065f46'
             : (status === 'FAILED' || status === 'COMPENSATION_FAILED') ? '#881337'
-            : status === 'WAITING_ASYNC' ? '#78350f'
-            : '#0369a1';
+              : status === 'WAITING_ASYNC' ? '#78350f'
+                : '#0369a1';
           const stroke = status === 'COMPLETED' ? '#34d399'
             : (status === 'FAILED' || status === 'COMPENSATION_FAILED') ? '#fb7185'
-            : status === 'WAITING_ASYNC' ? '#fbbf24'
-            : '#38bdf8';
+              : status === 'WAITING_ASYNC' ? '#fbbf24'
+                : '#38bdf8';
           code += `\nstyle ${safeState} fill:${fill},stroke:${stroke},stroke-width:3px,color:#ffffff`;
         }
         if (window.__mermaid) {
@@ -1072,7 +1273,7 @@
         const opts = workflowsCache.map(w => `<option value="${escapeHtml(w.name)}">${escapeHtml(w.name)} (v${escapeHtml(w.version)})</option>`).join('');
         simSel.innerHTML = opts;
         modalSel.innerHTML = opts;
-      } catch {}
+      } catch { }
     }
 
     async function loadWorkflowsView() {
@@ -1082,18 +1283,21 @@
         listEl.innerHTML = '<div class="text-xs text-slate-500">No workflows loaded.</div>';
         return;
       }
-      listEl.innerHTML = workflowsCache.map(w => `
-        <button onclick="selectWorkflowCard('${escapeHtml(w.name)}', '${escapeHtml(w.version)}', '${escapeHtml(w.initialState)}')"
+      listEl.innerHTML = workflowsCache.map(w => {
+        const initState = w.initial_state || w.initialState || '';
+        return `
+        <button onclick="selectWorkflowCard('${escapeHtml(w.name)}', '${escapeHtml(w.version)}', '${escapeHtml(initState)}')"
           class="w-full text-left rounded-xl bg-[#0e1526] hover:bg-[#131d33] border border-slate-800/90 p-4 transition-colors">
           <div class="flex items-center justify-between">
             <span class="text-sm font-semibold text-white">${escapeHtml(w.name)}</span>
             <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-sky-400">v${escapeHtml(w.version)}</span>
           </div>
-          <div class="text-xs text-slate-400 mt-1.5">Initial: <span class="font-mono text-slate-200">${escapeHtml(w.initialState)}</span> · ${(w.states || []).length} states</div>
+          <div class="text-xs text-slate-400 mt-1.5">Initial: <span class="font-mono text-slate-200">${escapeHtml(initState)}</span> · ${(w.states || []).length} states</div>
         </button>
-      `).join('');
+      `;
+      }).join('');
       const first = workflowsCache[0];
-      selectWorkflowCard(first.name, first.version, first.initialState);
+      selectWorkflowCard(first.name, first.version, first.initial_state || first.initialState || '');
     }
 
     function selectWorkflowCard(name, version, initialState) {
@@ -1167,7 +1371,7 @@
         showToast(`Execution started: ${res.status}`, 'success');
         switchView('executions');
         await refreshAll();
-        openExecution(res.executionId);
+        openExecution(res.execution_id || res.executionId);
       } catch (err) {
         showToast('Start failed: ' + err.message, 'error');
       }
@@ -1195,7 +1399,8 @@
         closeModal('resumeModal');
         showToast(`Resumed -> ${res.status}`, 'success');
         await refreshAll();
-        if (currentExecutionId === res.executionId) openExecution(res.executionId);
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
       } catch (err) {
         showToast('Resume failed: ' + err.message, 'error');
       }
@@ -1218,7 +1423,8 @@
         closeModal('compensateModal');
         showToast(`Compensation result: ${res.status}`, 'success');
         await refreshAll();
-        if (currentExecutionId === res.executionId) openExecution(res.executionId);
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
       } catch (err) {
         showToast('Compensation failed: ' + err.message, 'error');
       }
@@ -1238,7 +1444,8 @@
         closeModal('retryModal');
         showToast(`Retry result: ${res.status}`, 'success');
         await refreshAll();
-        if (currentExecutionId === res.executionId) openExecution(res.executionId);
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
       } catch (err) {
         showToast('Retry failed: ' + err.message, 'error');
       }
@@ -1326,4 +1533,5 @@
     startRefreshLoop();
   </script>
 </body>
+
 </html>
