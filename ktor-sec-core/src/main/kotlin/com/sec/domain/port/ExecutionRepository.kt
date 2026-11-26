@@ -11,6 +11,7 @@ interface ExecutionRepository {
     suspend fun findById(id: UUID): Execution?
     suspend fun findByIdempotencyKey(tenantId: String, idempotencyKey: String): Execution?
     suspend fun findByCorrelationId(correlationId: String): Execution?
+    suspend fun findByCorrelationId(tenantId: String, correlationId: String): Execution? = findByCorrelationId(correlationId)
     suspend fun findEvents(executionId: UUID): List<ExecutionEvent>
     suspend fun findCompletedStepsDescending(executionId: UUID): List<ExecutionEvent>
     suspend fun updateAndAppendEvent(

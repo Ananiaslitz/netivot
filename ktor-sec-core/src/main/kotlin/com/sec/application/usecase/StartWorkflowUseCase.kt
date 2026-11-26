@@ -5,6 +5,7 @@ import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.TenantSlug
 import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
@@ -26,7 +27,8 @@ class StartWorkflowUseCase(
     private val executionRepository: ExecutionRepository,
     private val sagaEngine: SagaEngine,
     private val executionSemaphore: Semaphore = Semaphore(64),
-    private val metrics: SagaMetricsPort = NoOpSagaMetrics
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics,
+    private val tenantUseCase: TenantUseCase? = null
 ) {
     suspend fun execute(
         workflowName: String,
@@ -36,7 +38,10 @@ class StartWorkflowUseCase(
         traceId: String?,
         tenantId: String = "default"
     ): StartWorkflowResult {
-        val existing = executionRepository.findByIdempotencyKey(tenantId, idempotencyKey)
+        val validatedTenant = TenantSlug.validate(tenantId)
+        tenantUseCase?.ensureActiveTenant(validatedTenant)
+
+        val existing = executionRepository.findByIdempotencyKey(validatedTenant, idempotencyKey)
         if (existing != null) {
             return StartWorkflowResult(execution = existing, isIdempotentReplay = true)
         }
@@ -59,7 +64,7 @@ class StartWorkflowUseCase(
             contextData = initialPayload,
             timeoutAt = null,
             traceId = traceId,
-            tenantId = tenantId,
+            tenantId = validatedTenant,
             createdAt = now,
             updatedAt = now
         )
