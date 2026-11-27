@@ -5,6 +5,10 @@ import com.sec.domain.model.ConditionEvaluationException
 import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.model.OptimisticLockException
+import com.sec.domain.model.TenantAlreadyExistsException
+import com.sec.domain.model.TenantNotFoundException
+import com.sec.domain.model.TenantSuspendedException
+import com.sec.domain.model.TenantValidationException
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.model.WorkflowValidationException
 import io.ktor.http.HttpStatusCode
@@ -52,6 +56,36 @@ fun Application.configureGlobalErrorHandling() {
             call.respond(
                 HttpStatusCode.BadRequest,
                 ErrorResponse("CONDITION_EVALUATION_ERROR", cause.message ?: "Condition evaluation failed")
+            )
+        }
+        exception<TenantValidationException> { call, cause ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ErrorResponse("TENANT_VALIDATION_ERROR", cause.message ?: "Invalid tenant")
+            )
+        }
+        exception<TenantNotFoundException> { call, cause ->
+            call.respond(
+                HttpStatusCode.NotFound,
+                ErrorResponse("TENANT_NOT_FOUND", cause.message ?: "Tenant not found")
+            )
+        }
+        exception<TenantSuspendedException> { call, cause ->
+            call.respond(
+                HttpStatusCode.Forbidden,
+                ErrorResponse("TENANT_SUSPENDED", cause.message ?: "Tenant is suspended")
+            )
+        }
+        exception<TenantAlreadyExistsException> { call, cause ->
+            call.respond(
+                HttpStatusCode.Conflict,
+                ErrorResponse("TENANT_ALREADY_EXISTS", cause.message ?: "Tenant already exists")
+            )
+        }
+        exception<SecurityException> { call, cause ->
+            call.respond(
+                HttpStatusCode.Forbidden,
+                ErrorResponse("FORBIDDEN", cause.message ?: "Forbidden")
             )
         }
         exception<IllegalArgumentException> { call, cause ->

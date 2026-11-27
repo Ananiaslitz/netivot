@@ -118,6 +118,28 @@ class PostgresExecutionRepository(
         }
     }
 
+    override suspend fun findByCorrelationId(tenantId: String, correlationId: String): Execution? {
+        return withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement(
+                    """
+                    SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
+                           current_state, status, context_data::text AS context_json, timeout_at, trace_id,
+                           tenant_id, version, created_at, updated_at
+                    FROM workflow_executions
+                    WHERE tenant_id = ? AND correlation_id = ?
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setString(1, tenantId)
+                    ps.setString(2, correlationId)
+                    ps.executeQuery().use { rs ->
+                        if (rs.next()) rs.toExecution() else null
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun findEvents(executionId: UUID): List<ExecutionEvent> {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->

@@ -39,9 +39,12 @@ fun Route.workflowRoutes(
                 ?: throw IllegalArgumentException("Header 'Idempotency-Key' is required")
 
             val correlationId = call.request.header("X-Correlation-Id")?.takeIf { it.isNotBlank() }
-            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
-                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
-                ?: "default"
+            val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principalTenant != null && headerTenant != null && headerTenant != principalTenant) {
+                throw SecurityException("X-Tenant-Id header '$headerTenant' does not match authenticated tenant")
+            }
+            val tenantId = principalTenant ?: headerTenant ?: "default"
             val traceId = call.request.header("X-Trace-Id")?.takeIf { it.isNotBlank() }
                 ?: call.request.header("traceparent")?.takeIf { it.isNotBlank() }
                 ?: UUID.randomUUID().toString()
@@ -75,8 +78,12 @@ fun Route.workflowRoutes(
                 ?: throw IllegalArgumentException("Missing correlationId path parameter")
 
             val idempotencyKey = call.request.header("Idempotency-Key")?.takeIf { it.isNotBlank() }
-            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
-                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principalTenant != null && headerTenant != null && headerTenant != principalTenant) {
+                throw SecurityException("X-Tenant-Id header '$headerTenant' does not match authenticated tenant")
+            }
+            val tenantId = principalTenant ?: headerTenant ?: "default"
             val request = call.receive<ResumeRequest>()
             val updated = resumeAsyncWorkflowUseCase.execute(
                 correlationId = correlationId,

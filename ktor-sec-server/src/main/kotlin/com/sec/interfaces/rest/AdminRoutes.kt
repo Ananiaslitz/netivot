@@ -49,9 +49,9 @@ fun Route.adminRoutes(
                     throw IllegalArgumentException("Invalid status filter: '$statusParam'")
                 }
             }
-            val workflowName = call.request.queryParameters["workflow"]
+            val workflowName = call.request.queryParameters["workflow"]?.takeIf { it.isNotBlank() }
             val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
-            val tenantId = principalTenant ?: call.request.queryParameters["tenant"]
+            val tenantId = principalTenant ?: call.request.queryParameters["tenant"]?.takeIf { it.isNotBlank() }
             val query = call.request.queryParameters["query"] ?: call.request.queryParameters["q"]
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
