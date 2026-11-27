@@ -144,6 +144,14 @@
             </svg>
             Start / Simulate
           </button>
+          <button onclick="switchView('tenants')" id="nav-tenants"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+            Tenants
+          </button>
 
           <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability
             &amp; API</div>
@@ -329,8 +337,10 @@
             <option value="">All Workflows</option>
           </select>
 
-          <input id="filterTenant" type="text" placeholder="Tenant ID..." onchange="applyFilters()"
-            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-sky-500 w-36" />
+          <select id="filterTenant" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+            <option value="">All Tenants</option>
+          </select>
 
           <select id="pageSize" onchange="applyFilters()"
             class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
@@ -454,9 +464,11 @@
                 class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
             </div>
             <div>
-              <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID (optional)</label>
-              <input id="simTenant" type="text" placeholder="e.g. tenant-alpha"
-                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+              <label class="block text-xs font-medium text-slate-300 mb-1">Tenant</label>
+              <select id="simTenant"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+                <option value="default">default</option>
+              </select>
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-300 mb-1">Idempotency-Key</label>
@@ -497,6 +509,36 @@
               Execution</button>
           </div>
         </div>
+      </main>
+
+      <!-- VIEW 4: TENANTS -->
+      <main id="view-tenants" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white tracking-tight">Tenant Registry</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Manage multi-tenant isolation boundaries, registration, and lifecycle status (ACTIVE / SUSPENDED).</p>
+          </div>
+          <button onclick="openModal('newTenantModal')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+            <span>+ Register Tenant</span>
+          </button>
+        </div>
+
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Tenant ID (Slug)</th>
+                  <th class="py-3 px-4">Display Name</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Created At</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tenantsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -592,9 +634,11 @@
               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID</label>
-            <input id="modalTenant" type="text" placeholder="optional"
-              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant</label>
+            <select id="modalTenant"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+              <option value="default">default</option>
+            </select>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -743,6 +787,33 @@
             class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save
             Token</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW TENANT -->
+  <div id="newTenantModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Register New Tenant</h3>
+        <button onclick="closeModal('newTenantModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID (Slug)</label>
+          <input id="newTenantId" type="text" placeholder="e.g. acme-prod"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          <p class="text-[11px] text-slate-500 mt-1">Lowercase alphanumeric, hyphens or underscores, max 64 chars.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Display Name</label>
+          <input id="newTenantName" type="text" placeholder="e.g. Acme Production"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('newTenantModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitCreateTenant()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Register Tenant</button>
       </div>
     </div>
   </div>
@@ -905,7 +976,7 @@
     }
 
     function switchView(view) {
-      ['executions', 'workflows', 'simulate'].forEach(v => {
+      ['executions', 'workflows', 'simulate', 'tenants'].forEach(v => {
         document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
         const nav = document.getElementById('nav-' + v);
         if (v === view) {
@@ -916,6 +987,7 @@
       });
       toggleSidebar(false);
       if (view === 'workflows') loadWorkflowsView();
+      if (view === 'tenants') loadTenantsView();
     }
 
     // ---------- Health & Stats ----------
@@ -1518,6 +1590,91 @@
       });
     }, 1000);
 
+    // ---------- Tenants Management ----------
+    let tenantsCache = [];
+    async function loadTenantsList() {
+      try {
+        const list = await apiFetch('/v1/admin/tenants');
+        tenantsCache = Array.isArray(list) ? list : [];
+        const filterSel = document.getElementById('filterTenant');
+        const simSel = document.getElementById('simTenant');
+        const modalSel = document.getElementById('modalTenant');
+
+        const curFilter = filterSel.value;
+        filterSel.innerHTML = '<option value="">All Tenants</option>' +
+          tenantsCache.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} (${escapeHtml(t.status)})</option>`).join('');
+        filterSel.value = curFilter;
+
+        const activeOpts = tenantsCache
+          .filter(t => t.status === 'ACTIVE')
+          .map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} — ${escapeHtml(t.name)}</option>`)
+          .join('') || '<option value="default">default</option>';
+        simSel.innerHTML = activeOpts;
+        modalSel.innerHTML = activeOpts;
+      } catch {}
+    }
+
+    async function loadTenantsView() {
+      await loadTenantsList();
+      const body = document.getElementById('tenantsBody');
+      if (tenantsCache.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500">No tenants registered.</td></tr>';
+        return;
+      }
+      body.innerHTML = tenantsCache.map(t => {
+        const isActive = t.status === 'ACTIVE';
+        const badge = isActive
+          ? '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ACTIVE</span>'
+          : '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">SUSPENDED</span>';
+        const actionBtn = t.id === 'default'
+          ? '<span class="text-slate-500 text-[11px]">Protected</span>'
+          : `<button onclick="toggleTenantStatus('${escapeHtml(t.id)}', '${escapeHtml(t.status)}')" class="px-2.5 py-1 rounded ${isActive ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'} font-medium">${isActive ? 'Suspend' : 'Activate'}</button>`;
+        return `
+          <tr class="hover:bg-slate-800/40 transition-colors">
+            <td class="py-3 px-4 font-mono text-white font-medium">${escapeHtml(t.id)}</td>
+            <td class="py-3 px-4 text-slate-200">${escapeHtml(t.name)}</td>
+            <td class="py-3 px-4">${badge}</td>
+            <td class="py-3 px-4 text-slate-400 tabular-nums">${escapeHtml((t.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+            <td class="py-3 px-4 text-right">${actionBtn}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function submitCreateTenant() {
+      const id = document.getElementById('newTenantId').value.trim();
+      const name = document.getElementById('newTenantName').value.trim();
+      try {
+        await apiFetch('/v1/admin/tenants', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, name })
+        });
+        closeModal('newTenantModal');
+        document.getElementById('newTenantId').value = '';
+        document.getElementById('newTenantName').value = '';
+        showToast(`Tenant '${id}' registered`, 'success');
+        await loadTenantsView();
+      } catch (err) {
+        showToast('Failed to register tenant: ' + err.message, 'error');
+      }
+    }
+
+    async function toggleTenantStatus(id, currentStatus) {
+      const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      try {
+        await apiFetch(`/v1/admin/tenants/${encodeURIComponent(id)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextStatus })
+        });
+        showToast(`Tenant '${id}' -> ${nextStatus}`, 'success');
+        await loadTenantsView();
+      } catch (err) {
+        showToast('Failed to update tenant status: ' + err.message, 'error');
+      }
+    }
+
     // ---------- Boot ----------
     document.getElementById('quickSearch').addEventListener('input', (e) => {
       document.getElementById('clearSearchBtn').classList.toggle('hidden', !e.target.value);
@@ -1529,6 +1686,7 @@
     document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8);
     updateJwtBadge();
     loadWorkflowsList();
+    loadTenantsList();
     refreshAll(true);
     startRefreshLoop();
   </script>
