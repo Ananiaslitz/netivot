@@ -164,6 +164,12 @@ paths:
         - name: tenant
           in: query
           schema: { type: string }
+        - name: query
+          in: query
+          schema: { type: string }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
         - name: limit
           in: query
           schema: { type: integer, default: 50 }
@@ -198,6 +204,96 @@ paths:
       responses:
         "200":
           description: Retry triggered
+  /v1/admin/stats:
+    get:
+      summary: Aggregated execution counts by status (Admin)
+      parameters:
+        - name: workflow
+          in: query
+          schema: { type: string }
+        - name: tenant
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Aggregated execution counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStatsResponse"
+  /v1/admin/tenants:
+    get:
+      summary: List registered tenants (Admin)
+      responses:
+        "200":
+          description: List of tenants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantResponse"
+    post:
+      summary: Register a new tenant (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTenantRequest"
+      responses:
+        "201":
+          description: Tenant created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
+        "400":
+          description: Invalid tenant slug or name
+        "409":
+          description: Tenant already exists
+  /v1/admin/tenants/{tenantId}:
+    get:
+      summary: Get tenant details (Admin)
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tenant details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
+        "404":
+          description: Tenant not found
+  /v1/admin/tenants/{tenantId}/status:
+    patch:
+      summary: Update tenant lifecycle status (Admin)
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTenantStatusRequest"
+      responses:
+        "200":
+          description: Tenant status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
+        "400":
+          description: Invalid status or protected default tenant
+        "404":
+          description: Tenant not found
 components:
   securitySchemes:
     bearerAuth:
@@ -268,3 +364,31 @@ components:
       properties:
         error: { type: string }
         message: { type: string }
+    AdminStatsResponse:
+      type: object
+      properties:
+        total: { type: integer, format: int64 }
+        counts:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+    CreateTenantRequest:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$" }
+        name: { type: string }
+        metadata: { type: object, additionalProperties: true }
+    UpdateTenantStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+    TenantResponse:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        metadata: { type: object, additionalProperties: true }
+        created_at: { type: string }
+        updated_at: { type: string }
