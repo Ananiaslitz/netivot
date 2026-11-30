@@ -41,6 +41,7 @@ import com.sec.contracts.WorkflowSummaryResponse
 import com.sec.secModule
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -428,6 +429,31 @@ class SagaCoordinatorE2ETest {
             secModule(settings)
         }
 
+        // 0. Register tenants bank-a and bank-b via Admin API
+        val adminToken = JwtVerifier.signForTest("admin", "default", setOf(SecRole.SEC_ADMIN), secret, "ktor-sec-e2e")
+        val regA = client.post("/v1/admin/tenants") {
+            header("Authorization", "Bearer $adminToken")
+            contentType(ContentType.Application.Json)
+            setBody("""{"id":"bank-a","name":"Bank A"}""")
+        }
+        assertEquals(HttpStatusCode.Created, regA.status)
+        val regB = client.post("/v1/admin/tenants") {
+            header("Authorization", "Bearer $adminToken")
+            contentType(ContentType.Application.Json)
+            setBody("""{"id":"bank-b","name":"Bank B"}""")
+        }
+        assertEquals(HttpStatusCode.Created, regB.status)
+
+        // Unregistered tenant -> 404 TENANT_NOT_FOUND
+        val ghostToken = JwtVerifier.signForTest("ghost-user", "ghost-bank", setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
+        val ghostResp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $ghostToken")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 50.0}""")
+        }
+        assertEquals(HttpStatusCode.NotFound, ghostResp.status)
+
         // 1. No token -> 401
         val unauth = client.get("/v1/workflows")
         assertEquals(HttpStatusCode.Unauthorized, unauth.status)
@@ -461,18 +487,21 @@ class SagaCoordinatorE2ETest {
         }
         assertEquals(HttpStatusCode.NotFound, crossTenant.status)
 
-        // 5. Same Idempotency-Key in bank-b creates a separate execution (no cross-tenant IDOR)
+        // 5. Same Idempotency-Key AND same X-Correlation-Id in bank-b creates a separate execution (no cross-tenant IDOR or collision)
         val execBToken = JwtVerifier.signForTest("exec-b", "bank-b", setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
         val sharedIdemKey = "shared-idem-${UUID.randomUUID()}"
+        val sharedCorrId = "shared-corr-${UUID.randomUUID()}"
         val startBankA = client.post("/v1/workflows/pix-cashout/executions") {
             header("Authorization", "Bearer $execAToken")
             header("Idempotency-Key", sharedIdemKey)
+            header("X-Correlation-Id", sharedCorrId)
             contentType(ContentType.Application.Json)
             setBody("""{"amount": 100.0}""")
         }
         val startBankB = client.post("/v1/workflows/pix-cashout/executions") {
             header("Authorization", "Bearer $execBToken")
             header("Idempotency-Key", sharedIdemKey)
+            header("X-Correlation-Id", sharedCorrId)
             contentType(ContentType.Application.Json)
             setBody("""{"amount": 200.0}""")
         }
@@ -481,6 +510,31 @@ class SagaCoordinatorE2ETest {
         val snapA = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startBankA.bodyAsText())
         val snapB = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startBankB.bodyAsText())
         assertNotEquals(snapA.executionId, snapB.executionId)
+
+        // Cross-tenant X-Tenant-Id header mismatch against JWT -> 403 Forbidden
+        val headerMismatch = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $execAToken")
+            header("X-Tenant-Id", "bank-b")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, headerMismatch.status)
+
+        // Suspend bank-b -> blocks new executions with 403 TENANT_SUSPENDED
+        val suspendB = client.patch("/v1/admin/tenants/bank-b/status") {
+            header("Authorization", "Bearer $adminToken")
+            contentType(ContentType.Application.Json)
+            setBody("""{"status":"SUSPENDED"}""")
+        }
+        assertEquals(HttpStatusCode.OK, suspendB.status)
+        val blockedB = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $execBToken")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, blockedB.status)
     }
 
     @Test
@@ -658,6 +712,22 @@ class SagaCoordinatorE2ETest {
         application {
             secModule(settings)
         }
+
+        val adminRsaToken = JwtVerifier.signRsaForTest(
+            subject = "admin-oidc",
+            tenantId = "default",
+            roles = setOf(SecRole.SEC_ADMIN),
+            privateKey = keyPair.private,
+            kid = "oidc-key-1",
+            issuer = "https://idp.example.com",
+            audience = "ktor-sec"
+        )
+        val regOidc = client.post("/v1/admin/tenants") {
+            header("Authorization", "Bearer $adminRsaToken")
+            contentType(ContentType.Application.Json)
+            setBody("""{"id":"oidc-tenant","name":"OIDC Tenant"}""")
+        }
+        assertEquals(HttpStatusCode.Created, regOidc.status)
 
         val validToken = JwtVerifier.signRsaForTest(
             subject = "svc-pix",
