@@ -30,6 +30,9 @@ import com.sec.infrastructure.security.JwtVerifier
 import com.sec.infrastructure.security.SecRole
 import com.sec.infrastructure.yaml.YamlWorkflowLoader
 import com.sec.contracts.ExecutionDetailsResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -748,5 +751,50 @@ class SagaCoordinatorE2ETest {
         assertEquals(HttpStatusCode.Accepted, resp.status)
         val snap = json.decodeFromString(ExecutionSnapshotResponse.serializer(), resp.bodyAsText())
         assertEquals("oidc-tenant", snap.tenantId)
+    }
+
+    @Test
+    fun `blank tenant_id JWT is rejected with 401 and AUTO_PROVISION handles 20 concurrent requests`() = testApplication {
+        val secret = "e2e-jwt-secret-key-32-bytes-long!"
+        val settings = testSettings().copy(
+            authConfig = AuthConfig(enabled = true, jwtSecret = secret, issuer = "ktor-sec-e2e"),
+            tenancyMode = com.sec.domain.model.TenancyMode.AUTO_PROVISION
+        )
+        application {
+            secModule(settings)
+        }
+
+        // 1. Blank tenant_id claim in JWT -> 401 Unauthorized
+        val blankTenantToken = JwtVerifier.signForTest("user", "", setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
+        val blankResp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Authorization", "Bearer $blankTenantToken")
+            header("Idempotency-Key", "idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, blankResp.status)
+
+        // 2. 20 concurrent coroutines auto-provisioning the same new tenant -> all 202, 1 tenant row
+        val concurrentTenant = "coop-concurrent-${UUID.randomUUID().toString().take(8)}"
+        val execToken = JwtVerifier.signForTest("coop-exec", concurrentTenant, setOf(SecRole.SEC_EXECUTOR), secret, "ktor-sec-e2e")
+        val statuses = coroutineScope {
+            (1..20).map { idx ->
+                async {
+                    client.post("/v1/workflows/pix-cashout/executions") {
+                        header("Authorization", "Bearer $execToken")
+                        header("Idempotency-Key", "conc-$idx-${UUID.randomUUID()}")
+                        contentType(ContentType.Application.Json)
+                        setBody("""{"amount": 50.0}""")
+                    }.status
+                }
+            }.awaitAll()
+        }
+        assertTrue(statuses.all { it == HttpStatusCode.Accepted }, "Expected all 202 Accepted, got: $statuses")
+
+        val adminToken = JwtVerifier.signForTest("admin", "default", setOf(SecRole.SEC_ADMIN), secret, "ktor-sec-e2e")
+        val tenantGet = client.get("/v1/admin/tenants/$concurrentTenant") {
+            header("Authorization", "Bearer $adminToken")
+        }
+        assertEquals(HttpStatusCode.OK, tenantGet.status)
     }
 }
