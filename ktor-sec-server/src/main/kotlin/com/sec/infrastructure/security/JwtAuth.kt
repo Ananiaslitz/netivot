@@ -184,7 +184,14 @@ object JwtVerifier {
         }
 
         val sub = claims["sub"]?.jsonPrimitive?.content ?: "anonymous"
-        val tenantId = claims["tenant_id"]?.jsonPrimitive?.content ?: "default"
+        val tenantClaim = claims["tenant_id"]
+        val tenantId = if (tenantClaim != null) {
+            val rawTenant = runCatching { tenantClaim.jsonPrimitive.content }.getOrNull() ?: return null
+            if (rawTenant.isBlank()) return null
+            rawTenant
+        } else {
+            "default"
+        }
         val rolesArray = (claims["roles"] as? JsonArray)
             ?: ((claims["realm_access"] as? JsonObject)?.get("roles") as? JsonArray)
         val roles = rolesArray?.mapNotNull { el ->
