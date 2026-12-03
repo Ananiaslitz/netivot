@@ -1,0 +1,16 @@
+{
+  "name": "ktor-sec/sdk",
+  "description": "Official zero-dependency PHP 8.1+ SDK for ktor-sec Saga Execution Coordinator",
+  "type": "library",
+  "license": "Apache-2.0",
+  "require": {
+    "php": ">=8.1",
+    "ext-curl": "*",
+    "ext-json": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "KtorSec\\Sdk\\": "src/"
+    }
+  }
+}
