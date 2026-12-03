@@ -1,0 +1,25 @@
+{
+  "name": "@ktor-sec/sdk",
+  "version": "1.0.0",
+  "description": "Official zero-dependency TypeScript/Node.js SDK for ktor-sec Saga Execution Coordinator",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/test/client.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.2"
+  }
+}
