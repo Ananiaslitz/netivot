@@ -4,26 +4,33 @@ declare(strict_types=1);
 
 namespace KtorSec\Sdk;
 
+use KtorSec\Sdk\Enum\TenantStatus;
+use KtorSec\Sdk\Exception\KtorSecException;
+use KtorSec\Sdk\Model\ExecutionDetails;
+use KtorSec\Sdk\Model\ExecutionSnapshot;
+use KtorSec\Sdk\Model\Tenant;
+use KtorSec\Sdk\Model\WorkflowSummary;
+use KtorSec\Sdk\Transport\CurlTransport;
+use KtorSec\Sdk\Transport\HttpTransportInterface;
+
 final class KtorSecClient
 {
-    private string $baseUrl;
-    /** @var callable|null */
-    private $transport;
+    private readonly string $baseUrl;
+    private readonly HttpTransportInterface $transport;
 
     public function __construct(
         string $baseUrl,
         private readonly string $tenantId = 'default',
         private readonly ?string $bearerToken = null,
-        private readonly int $timeoutSeconds = 15,
-        ?callable $transport = null
+        int $timeoutSeconds = 15,
+        ?HttpTransportInterface $transport = null,
     ) {
         $this->baseUrl = rtrim($baseUrl, '/');
-        $this->transport = $transport;
+        $this->transport = $transport ?? new CurlTransport($timeoutSeconds);
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array<string, mixed>
      */
     public function startExecution(
         string $workflowName,
@@ -31,8 +38,8 @@ final class KtorSecClient
         ?string $idempotencyKey = null,
         ?string $correlationId = null,
         ?string $traceId = null,
-        ?string $tenantId = null
-    ): array {
+        ?string $tenantId = null,
+    ): ExecutionSnapshot {
         $headers = [
             'Idempotency-Key' => $idempotencyKey ?? self::uuidV4(),
             'X-Correlation-Id' => $correlationId ?? self::uuidV4(),
@@ -41,112 +48,115 @@ final class KtorSecClient
         if ($traceId !== null && $traceId !== '') {
             $headers['X-Trace-Id'] = $traceId;
         }
-        return $this->requestJson(
+
+        $data = $this->requestJson(
             'POST',
             '/v1/workflows/' . rawurlencode($workflowName) . '/executions',
             $payload,
             $headers
         );
+        return ExecutionSnapshot::fromArray($data);
     }
 
     /**
      * @param array<string, mixed> $data
-     * @return array<string, mixed>
      */
     public function resumeExecution(
         string $correlationId,
         string $event,
         array $data = [],
         ?string $idempotencyKey = null,
-        ?string $tenantId = null
-    ): array {
+        ?string $tenantId = null,
+    ): ExecutionSnapshot {
         $headers = [
             'Idempotency-Key' => $idempotencyKey ?? self::uuidV4(),
             'X-Tenant-Id' => $tenantId ?? $this->tenantId,
         ];
-        return $this->requestJson(
+
+        $decoded = $this->requestJson(
             'POST',
             '/v1/workflows/resume/' . rawurlencode($correlationId),
             ['event' => $event, 'data' => (object) $data],
             $headers
         );
+        return ExecutionSnapshot::fromArray($decoded);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function getExecution(string $executionId): array
+    public function getExecution(string $executionId): ExecutionDetails
     {
-        return $this->requestJson(
+        $data = $this->requestJson(
             'GET',
             '/v1/executions/' . rawurlencode($executionId),
             null,
             ['X-Tenant-Id' => $this->tenantId]
         );
+        return ExecutionDetails::fromArray($data);
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return list<WorkflowSummary>
      */
     public function listWorkflows(): array
     {
-        return $this->requestJson('GET', '/v1/workflows');
+        $items = $this->requestJson('GET', '/v1/workflows');
+        return array_values(array_map(
+            static fn (array $row): WorkflowSummary => WorkflowSummary::fromArray($row),
+            array_filter($items, 'is_array')
+        ));
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function forceCompensate(string $executionId, string $reason = 'Manual compensation'): array
+    public function forceCompensate(string $executionId, string $reason = 'Manual compensation'): ExecutionSnapshot
     {
-        return $this->requestJson(
+        $data = $this->requestJson(
             'POST',
             '/v1/admin/executions/' . rawurlencode($executionId) . '/compensate',
             ['reason' => $reason]
         );
+        return ExecutionSnapshot::fromArray($data);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function retryExecution(string $executionId): array
+    public function retryExecution(string $executionId): ExecutionSnapshot
     {
-        return $this->requestJson(
+        $data = $this->requestJson(
             'POST',
             '/v1/admin/executions/' . rawurlencode($executionId) . '/retry'
         );
+        return ExecutionSnapshot::fromArray($data);
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return list<Tenant>
      */
     public function listTenants(): array
     {
-        return $this->requestJson('GET', '/v1/admin/tenants');
+        $items = $this->requestJson('GET', '/v1/admin/tenants');
+        return array_values(array_map(
+            static fn (array $row): Tenant => Tenant::fromArray($row),
+            array_filter($items, 'is_array')
+        ));
     }
 
     /**
      * @param array<string, mixed> $metadata
-     * @return array<string, mixed>
      */
-    public function createTenant(string $id, string $name, array $metadata = []): array
+    public function createTenant(string $id, string $name, array $metadata = []): Tenant
     {
-        return $this->requestJson(
+        $data = $this->requestJson(
             'POST',
             '/v1/admin/tenants',
             ['id' => $id, 'name' => $name, 'metadata' => (object) $metadata]
         );
+        return Tenant::fromArray($data);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function updateTenantStatus(string $tenantId, string $status): array
+    public function updateTenantStatus(string $tenantId, TenantStatus $status): Tenant
     {
-        return $this->requestJson(
+        $data = $this->requestJson(
             'PATCH',
             '/v1/admin/tenants/' . rawurlencode($tenantId) . '/status',
-            ['status' => $status]
+            ['status' => $status->value]
         );
+        return Tenant::fromArray($data);
     }
 
     /**
@@ -166,10 +176,9 @@ final class KtorSecClient
             $headers['Authorization'] = 'Bearer ' . $this->bearerToken;
         }
 
-        $url = $this->baseUrl . $path;
-        [$statusCode, $rawBody] = $this->transport !== null
-            ? ($this->transport)($method, $url, $headers, $jsonBody)
-            : $this->curlExecute($method, $url, $headers, $jsonBody);
+        $resp = $this->transport->send($method, $this->baseUrl . $path, $headers, $jsonBody);
+        $statusCode = $resp['statusCode'];
+        $rawBody = $resp['body'];
 
         if ($statusCode < 200 || $statusCode >= 300) {
             $decoded = json_decode($rawBody, true);
@@ -183,40 +192,6 @@ final class KtorSecClient
         }
         $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
         return is_array($decoded) ? $decoded : [];
-    }
-
-    /**
-     * @param array<string, string> $headers
-     * @return array{0: int, 1: string}
-     */
-    private function curlExecute(string $method, string $url, array $headers, ?string $jsonBody): array
-    {
-        $ch = curl_init($url);
-        if ($ch === false) {
-            throw new KtorSecException(0, 'CURL_INIT_FAILED', 'Failed to initialize cURL');
-        }
-        $headerLines = [];
-        foreach ($headers as $k => $v) {
-            $headerLines[] = "{$k}: {$v}";
-        }
-        curl_setopt_array($ch, [
-            CURLOPT_CUSTOMREQUEST => $method,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => $this->timeoutSeconds,
-            CURLOPT_HTTPHEADER => $headerLines,
-        ]);
-        if ($jsonBody !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonBody);
-        }
-        $rawBody = curl_exec($ch);
-        if ($rawBody === false) {
-            $err = curl_error($ch);
-            curl_close($ch);
-            throw new KtorSecException(0, 'NETWORK_ERROR', $err);
-        }
-        $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        return [$statusCode, (string) $rawBody];
     }
 
     private static function uuidV4(): string

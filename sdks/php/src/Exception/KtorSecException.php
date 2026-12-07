@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk;
+namespace KtorSec\Sdk\Exception;
 
 use RuntimeException;
 
