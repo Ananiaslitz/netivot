@@ -101,7 +101,7 @@ class KtorSecClientTest {
     }
 
     @Test
-    fun `client surfaces HTTP 409 error when expectSuccess is enabled`() = runTest {
+    fun `client normalizes HTTP 409 into KtorSecApiException even when expectSuccess is enabled`() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = """{"error":"INVALID_EXECUTION_STATE","message":"Already completed"}""",
@@ -115,10 +115,39 @@ class KtorSecClientTest {
         }
         val client = KtorSecClient("http://ktor-sec.local:8080", httpClient = httpClient)
 
-        assertThrows(ClientRequestException::class.java) {
+        val ex = assertThrows(KtorSecApiException::class.java) {
             kotlinx.coroutines.runBlocking {
                 client.resumeExecution("corr-1", "SPI_CONFIRMED")
             }
         }
+        assertEquals(409, ex.statusCode)
+        assertEquals("INVALID_EXECUTION_STATE", ex.errorCode)
+    }
+
+    @Test
+    fun `retryPolicy reuses exact same Idempotency-Key across 503 retries`() = runTest {
+        val seenKeys = mutableListOf<String?>()
+        var attempt = 0
+        val mockEngine = MockEngine { request ->
+            attempt++
+            seenKeys.add(request.headers["Idempotency-Key"])
+            if (attempt == 1) {
+                respond("""{"error":"UNAVAILABLE","message":"busy"}""", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond(sampleSnapshotJson("COMPLETED", "COMPLETED_END"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val httpClient = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+        val client = KtorSecClient(
+            baseUrl = "http://ktor-sec.local:8080",
+            httpClient = httpClient,
+            retryPolicy = RetryPolicy(maxAttempts = 3, baseDelayMs = 1L, maxDelayMs = 5L)
+        )
+        val snap = client.startExecution("pix-cashout", buildJsonObject { put("amount", JsonPrimitive(10.0)) })
+        assertEquals(ExecutionStatus.COMPLETED, snap.status)
+        assertEquals(2, seenKeys.size)
+        assertEquals(seenKeys[0], seenKeys[1])
     }
 }
