@@ -12,6 +12,28 @@ const (
 	StatusCompensationFailed ExecutionStatus = "COMPENSATION_FAILED"
 )
 
+func (s ExecutionStatus) IsTerminal() bool {
+	switch s {
+	case StatusCompleted, StatusFailed, StatusCompensated, StatusCompensationFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+type TenantStatus string
+
+const (
+	TenantStatusActive    TenantStatus = "ACTIVE"
+	TenantStatusSuspended TenantStatus = "SUSPENDED"
+)
+
+type RetryPolicy struct {
+	MaxAttempts int
+	BaseDelayMs int64
+	MaxDelayMs  int64
+}
+
 type ExecutionSnapshot struct {
 	ExecutionID     string          `json:"execution_id"`
 	WorkflowName    string          `json:"workflow_name"`
@@ -54,7 +76,7 @@ type WorkflowSummary struct {
 type Tenant struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name"`
-	Status    string         `json:"status"`
+	Status    TenantStatus   `json:"status"`
 	Metadata  map[string]any `json:"metadata"`
 	CreatedAt string         `json:"created_at"`
 	UpdatedAt string         `json:"updated_at"`
@@ -64,10 +86,19 @@ type StartOptions struct {
 	IdempotencyKey string
 	CorrelationID  string
 	TraceID        string
+	Traceparent    string
 	TenantID       string
 }
 
 type ResumeOptions struct {
 	IdempotencyKey string
+	TraceID        string
+	Traceparent    string
 	TenantID       string
+}
+
+type RequestOptions struct {
+	TraceID     string
+	Traceparent string
+	TenantID    string
 }
