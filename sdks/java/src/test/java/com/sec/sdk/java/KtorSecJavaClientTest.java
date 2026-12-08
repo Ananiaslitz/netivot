@@ -1,55 +1,73 @@
 package com.sec.sdk.java;
 
+import com.sec.sdk.java.KtorSecModels.ExecutionSnapshot;
+import com.sec.sdk.java.KtorSecModels.RetryPolicy;
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
 
-public class KtorSecJavaClientTest {
-    public static void main(String[] args) throws Exception {
+class KtorSecJavaClientTest {
+
+    @Test
+    void startResumeAndRetryReuseIdempotencyKeyAndParseErrors() throws Exception {
+        List<String> seenIdemKeys = new ArrayList<>();
+        AtomicInteger attempts = new AtomicInteger(0);
+
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/workflows/pix-cashout/executions", exchange -> {
-            String tenant = exchange.getRequestHeaders().getFirst("X-Tenant-Id");
-            String auth = exchange.getRequestHeaders().getFirst("Authorization");
-            if (!"bank-a".equals(tenant) || !"Bearer jwt-java".equals(auth)) {
-                exchange.sendResponseHeaders(400, -1);
+        server.createContext("/v1/workflows/", exchange -> {
+            assertEquals("/v1/workflows/pix%20cashout/executions", exchange.getRequestURI().getRawPath());
+            assertEquals("bank-a", exchange.getRequestHeaders().getFirst("X-Tenant-Id"));
+            assertEquals("Bearer jwt-java", exchange.getRequestHeaders().getFirst("Authorization"));
+            seenIdemKeys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+
+            if (attempts.incrementAndGet() == 1) {
+                byte[] err = "{\"error\":\"UNAVAILABLE\",\"message\":\"busy\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(503, err.length);
+                try (OutputStream os = exchange.getResponseBody()) { os.write(err); }
                 return;
             }
-            byte[] resp = "{\"status\":\"WAITING_ASYNC\"}".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(202, resp.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(resp);
-            }
+            byte[] ok = """
+                {"execution_id":"01a285e8-9c4b-7000-b064-1b086ae55afd","workflow_name":"pix cashout",
+                 "workflow_version":"1.0.0","idempotency_key":"k1","correlation_id":"c1",
+                 "current_state":"DISPATCH_SPI","status":"WAITING_ASYNC","context_data":{},
+                 "tenant_id":"bank-a","version":1,"created_at":"2026-12-17T00:00:00Z","updated_at":"2026-12-17T00:00:00Z"}
+                """.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(202, ok.length);
+            try (OutputStream os = exchange.getResponseBody()) { os.write(ok); }
         });
         server.createContext("/v1/admin/tenants", exchange -> {
-            byte[] resp = "{\"error\":\"TENANT_ALREADY_EXISTS\"}".getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(409, resp.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(resp);
-            }
+            byte[] err = "{\"error\":\"TENANT_ALREADY_EXISTS\",\"message\":\"Exists\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(409, err.length);
+            try (OutputStream os = exchange.getResponseBody()) { os.write(err); }
         });
         server.start();
 
-        try {
-            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-            KtorSecJavaClient client = new KtorSecJavaClient(baseUrl, "bank-a", "jwt-java");
+        try (KtorSecJavaClient client = new KtorSecJavaClient(
+            "http://127.0.0.1:" + server.getAddress().getPort(),
+            "bank-a",
+            "jwt-java",
+            Duration.ofSeconds(5),
+            null,
+            new RetryPolicy(3, 1, 5)
+        )) {
+            ExecutionSnapshot snap = client.startExecution("pix cashout", Map.of("amount", 100));
+            assertEquals(ExecutionStatus.WAITING_ASYNC, snap.status());
+            assertEquals(2, seenIdemKeys.size());
+            assertEquals(seenIdemKeys.get(0), seenIdemKeys.get(1));
 
-            String started = client.startExecution("pix-cashout", "{\"amount\":100}");
-            if (!started.contains("WAITING_ASYNC")) {
-                throw new AssertionError("Expected WAITING_ASYNC, got " + started);
-            }
-
-            boolean threw409 = false;
-            try {
-                client.createTenant("bank-a", "Bank A");
-            } catch (KtorSecException ex) {
-                threw409 = ex.getStatusCode() == 409;
-            }
-            if (!threw409) {
-                throw new AssertionError("Expected KtorSecException 409");
-            }
-            System.out.println("Java 21 SDK tests PASSED");
+            KtorSecException ex = assertThrows(KtorSecException.class,
+                () -> client.createTenant("bank-a", "Bank A", Map.of()));
+            assertEquals(409, ex.getStatusCode());
+            assertEquals("TENANT_ALREADY_EXISTS", ex.getErrorCode());
+            assertTrue(ex.isConflict());
         } finally {
             server.stop(0);
         }
