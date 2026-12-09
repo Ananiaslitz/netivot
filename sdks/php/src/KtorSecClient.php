@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KtorSec\Sdk;
 
+use InvalidArgumentException;
 use KtorSec\Sdk\Enum\TenantStatus;
 use KtorSec\Sdk\Exception\KtorSecException;
 use KtorSec\Sdk\Model\ExecutionDetails;
@@ -16,16 +17,21 @@ use KtorSec\Sdk\Transport\HttpTransportInterface;
 final class KtorSecClient
 {
     private readonly string $baseUrl;
+    private readonly string $tenantId;
     private readonly HttpTransportInterface $transport;
 
     public function __construct(
         string $baseUrl,
-        private readonly string $tenantId = 'default',
+        string $tenantId = 'default',
         private readonly ?string $bearerToken = null,
-        int $timeoutSeconds = 15,
+        float $timeoutSeconds = 15.0,
+        private readonly int $maxAttempts = 1,
+        private readonly int $baseDelayMs = 100,
+        private readonly int $maxDelayMs = 2000,
         ?HttpTransportInterface $transport = null,
     ) {
-        $this->baseUrl = rtrim($baseUrl, '/');
+        $this->baseUrl = rtrim(self::requireNonBlank($baseUrl, 'baseUrl'), '/');
+        $this->tenantId = self::nonBlankOrDefault($tenantId, 'default');
         $this->transport = $transport ?? new CurlTransport($timeoutSeconds);
     }
 
@@ -38,23 +44,23 @@ final class KtorSecClient
         ?string $idempotencyKey = null,
         ?string $correlationId = null,
         ?string $traceId = null,
+        ?string $traceparent = null,
         ?string $tenantId = null,
     ): ExecutionSnapshot {
+        $safeWorkflow = rawurlencode(self::requireNonBlank($workflowName, 'workflowName'));
         $headers = [
-            'Idempotency-Key' => $idempotencyKey ?? self::uuidV4(),
-            'X-Correlation-Id' => $correlationId ?? self::uuidV4(),
-            'X-Tenant-Id' => $tenantId ?? $this->tenantId,
+            'Idempotency-Key' => self::nonBlankOrDefault($idempotencyKey, self::uuidV4()),
+            'X-Correlation-Id' => self::nonBlankOrDefault($correlationId, self::uuidV4()),
+            'X-Tenant-Id' => self::nonBlankOrDefault($tenantId, $this->tenantId),
         ];
-        if ($traceId !== null && $traceId !== '') {
+        if ($traceId !== null && trim($traceId) !== '') {
             $headers['X-Trace-Id'] = $traceId;
         }
+        if ($traceparent !== null && trim($traceparent) !== '') {
+            $headers['traceparent'] = $traceparent;
+        }
 
-        $data = $this->requestJson(
-            'POST',
-            '/v1/workflows/' . rawurlencode($workflowName) . '/executions',
-            $payload,
-            $headers
-        );
+        $data = $this->requestJson('POST', "/v1/workflows/{$safeWorkflow}/executions", $payload, $headers);
         return ExecutionSnapshot::fromArray($data);
     }
 
@@ -66,31 +72,67 @@ final class KtorSecClient
         string $event,
         array $data = [],
         ?string $idempotencyKey = null,
+        ?string $traceId = null,
+        ?string $traceparent = null,
         ?string $tenantId = null,
     ): ExecutionSnapshot {
+        $safeCorr = rawurlencode(self::requireNonBlank($correlationId, 'correlationId'));
+        $safeEvent = self::requireNonBlank($event, 'event');
         $headers = [
-            'Idempotency-Key' => $idempotencyKey ?? self::uuidV4(),
-            'X-Tenant-Id' => $tenantId ?? $this->tenantId,
+            'Idempotency-Key' => self::nonBlankOrDefault($idempotencyKey, self::uuidV4()),
+            'X-Tenant-Id' => self::nonBlankOrDefault($tenantId, $this->tenantId),
         ];
+        if ($traceId !== null && trim($traceId) !== '') {
+            $headers['X-Trace-Id'] = $traceId;
+        }
+        if ($traceparent !== null && trim($traceparent) !== '') {
+            $headers['traceparent'] = $traceparent;
+        }
 
         $decoded = $this->requestJson(
             'POST',
-            '/v1/workflows/resume/' . rawurlencode($correlationId),
-            ['event' => $event, 'data' => (object) $data],
+            "/v1/workflows/resume/{$safeCorr}",
+            ['event' => $safeEvent, 'data' => (object) $data],
             $headers
         );
         return ExecutionSnapshot::fromArray($decoded);
     }
 
-    public function getExecution(string $executionId): ExecutionDetails
-    {
-        $data = $this->requestJson(
-            'GET',
-            '/v1/executions/' . rawurlencode($executionId),
-            null,
-            ['X-Tenant-Id' => $this->tenantId]
-        );
+    public function getExecution(
+        string $executionId,
+        ?string $tenantId = null,
+        ?string $traceId = null,
+        ?string $traceparent = null,
+    ): ExecutionDetails {
+        $safeId = rawurlencode(self::requireNonBlank($executionId, 'executionId'));
+        $headers = ['X-Tenant-Id' => self::nonBlankOrDefault($tenantId, $this->tenantId)];
+        if ($traceId !== null && trim($traceId) !== '') {
+            $headers['X-Trace-Id'] = $traceId;
+        }
+        if ($traceparent !== null && trim($traceparent) !== '') {
+            $headers['traceparent'] = $traceparent;
+        }
+        $data = $this->requestJson('GET', "/v1/executions/{$safeId}", null, $headers);
         return ExecutionDetails::fromArray($data);
+    }
+
+    public function waitForCompletion(string $executionId, float $timeoutSeconds = 30.0, ?string $tenantId = null): ExecutionDetails
+    {
+        $deadline = microtime(true) + $timeoutSeconds;
+        $intervalUs = 100_000;
+        while (true) {
+            $details = $this->getExecution($executionId, $tenantId);
+            if ($details->execution->status->isTerminal()) {
+                return $details;
+            }
+            $remainingUs = (int) (($deadline - microtime(true)) * 1_000_000);
+            if ($remainingUs <= 0) {
+                throw new KtorSecException(408, 'POLL_TIMEOUT', "Execution '{$executionId}' did not complete within {$timeoutSeconds}s");
+            }
+            $jitterUs = random_int(0, max(1, intdiv($intervalUs, 2)));
+            usleep(min($remainingUs, $intervalUs + $jitterUs));
+            $intervalUs = min(1_000_000, $intervalUs * 2);
+        }
     }
 
     /**
@@ -99,27 +141,35 @@ final class KtorSecClient
     public function listWorkflows(): array
     {
         $items = $this->requestJson('GET', '/v1/workflows');
-        return array_values(array_map(
-            static fn (array $row): WorkflowSummary => WorkflowSummary::fromArray($row),
-            array_filter($items, 'is_array')
-        ));
+        $out = [];
+        foreach ($items as $row) {
+            if (is_array($row)) {
+                $out[] = WorkflowSummary::fromArray($row);
+            }
+        }
+        return $out;
     }
 
     public function forceCompensate(string $executionId, string $reason = 'Manual compensation'): ExecutionSnapshot
     {
+        $safeId = rawurlencode(self::requireNonBlank($executionId, 'executionId'));
         $data = $this->requestJson(
             'POST',
-            '/v1/admin/executions/' . rawurlencode($executionId) . '/compensate',
-            ['reason' => $reason]
+            "/v1/admin/executions/{$safeId}/compensate",
+            ['reason' => $reason],
+            ['Idempotency-Key' => self::uuidV4()]
         );
         return ExecutionSnapshot::fromArray($data);
     }
 
     public function retryExecution(string $executionId): ExecutionSnapshot
     {
+        $safeId = rawurlencode(self::requireNonBlank($executionId, 'executionId'));
         $data = $this->requestJson(
             'POST',
-            '/v1/admin/executions/' . rawurlencode($executionId) . '/retry'
+            "/v1/admin/executions/{$safeId}/retry",
+            null,
+            ['Idempotency-Key' => self::uuidV4()]
         );
         return ExecutionSnapshot::fromArray($data);
     }
@@ -130,10 +180,13 @@ final class KtorSecClient
     public function listTenants(): array
     {
         $items = $this->requestJson('GET', '/v1/admin/tenants');
-        return array_values(array_map(
-            static fn (array $row): Tenant => Tenant::fromArray($row),
-            array_filter($items, 'is_array')
-        ));
+        $out = [];
+        foreach ($items as $row) {
+            if (is_array($row)) {
+                $out[] = Tenant::fromArray($row);
+            }
+        }
+        return $out;
     }
 
     /**
@@ -141,6 +194,8 @@ final class KtorSecClient
      */
     public function createTenant(string $id, string $name, array $metadata = []): Tenant
     {
+        self::requireNonBlank($id, 'id');
+        self::requireNonBlank($name, 'name');
         $data = $this->requestJson(
             'POST',
             '/v1/admin/tenants',
@@ -151,9 +206,10 @@ final class KtorSecClient
 
     public function updateTenantStatus(string $tenantId, TenantStatus $status): Tenant
     {
+        $safeTenant = rawurlencode(self::requireNonBlank($tenantId, 'tenantId'));
         $data = $this->requestJson(
             'PATCH',
-            '/v1/admin/tenants/' . rawurlencode($tenantId) . '/status',
+            "/v1/admin/tenants/{$safeTenant}/status",
             ['status' => $status->value]
         );
         return Tenant::fromArray($data);
@@ -176,22 +232,56 @@ final class KtorSecClient
             $headers['Authorization'] = 'Bearer ' . $this->bearerToken;
         }
 
-        $resp = $this->transport->send($method, $this->baseUrl . $path, $headers, $jsonBody);
-        $statusCode = $resp['statusCode'];
-        $rawBody = $resp['body'];
+        $maxAttempts = max(1, $this->maxAttempts);
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $resp = $this->transport->send($method, $this->baseUrl . $path, $headers, $jsonBody);
+                $statusCode = $resp['statusCode'];
+                $rawBody = $resp['body'];
 
-        if ($statusCode < 200 || $statusCode >= 300) {
-            $decoded = json_decode($rawBody, true);
-            $code = is_array($decoded) && isset($decoded['error']) ? (string) $decoded['error'] : "HTTP_{$statusCode}";
-            $msg = is_array($decoded) && isset($decoded['message']) ? (string) $decoded['message'] : $rawBody;
-            throw new KtorSecException($statusCode, $code, $msg);
-        }
+                if ($statusCode < 200 || $statusCode >= 300) {
+                    $decoded = json_decode($rawBody, true);
+                    $code = is_array($decoded) && isset($decoded['error']) ? (string) $decoded['error'] : "HTTP_{$statusCode}";
+                    $msg = is_array($decoded) && isset($decoded['message']) ? (string) $decoded['message'] : $rawBody;
+                    $err = new KtorSecException($statusCode, $code, $msg);
+                    if ($attempt >= $maxAttempts || !$err->isRetryable()) {
+                        throw $err;
+                    }
+                } else {
+                    if ($rawBody === '') {
+                        throw new KtorSecException($statusCode, 'EMPTY_RESPONSE', 'Expected JSON response body');
+                    }
+                    $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
+                    if (!is_array($decoded)) {
+                        throw new KtorSecException($statusCode, 'INVALID_PAYLOAD', 'Expected JSON object/array');
+                    }
+                    return $decoded;
+                }
+            } catch (KtorSecException $err) {
+                $isNetwork = $err->statusCode === 0;
+                if ($attempt >= $maxAttempts || (!$isNetwork && !$err->isRetryable())) {
+                    throw $err;
+                }
+            }
 
-        if ($rawBody === '') {
-            return [];
+            $expMs = min($this->maxDelayMs, $this->baseDelayMs << min($attempt - 1, 10));
+            if ($expMs > 0) {
+                usleep(random_int(0, $expMs) * 1000);
+            }
         }
-        $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
-        return is_array($decoded) ? $decoded : [];
+    }
+
+    private static function requireNonBlank(string $value, string $field): string
+    {
+        if (trim($value) === '') {
+            throw new InvalidArgumentException("{$field} must not be blank");
+        }
+        return $value;
+    }
+
+    private static function nonBlankOrDefault(?string $value, string $fallback): string
+    {
+        return ($value !== null && trim($value) !== '') ? $value : $fallback;
     }
 
     private static function uuidV4(): string

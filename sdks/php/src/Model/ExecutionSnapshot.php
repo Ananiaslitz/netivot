@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KtorSec\Sdk\Model;
 
 use KtorSec\Sdk\Enum\ExecutionStatus;
+use KtorSec\Sdk\Exception\KtorSecException;
 
 final readonly class ExecutionSnapshot
 {
@@ -34,6 +35,10 @@ final readonly class ExecutionSnapshot
      */
     public static function fromArray(array $data): self
     {
+        $rawStatus = (string) ($data['status'] ?? '');
+        $status = ExecutionStatus::tryFrom($rawStatus)
+            ?? throw new KtorSecException(500, 'INVALID_PAYLOAD', "Unknown execution status '{$rawStatus}'");
+
         return new self(
             executionId: (string) ($data['execution_id'] ?? ''),
             workflowName: (string) ($data['workflow_name'] ?? ''),
@@ -41,7 +46,7 @@ final readonly class ExecutionSnapshot
             idempotencyKey: (string) ($data['idempotency_key'] ?? ''),
             correlationId: (string) ($data['correlation_id'] ?? ''),
             currentState: (string) ($data['current_state'] ?? ''),
-            status: ExecutionStatus::from((string) ($data['status'] ?? 'RUNNING')),
+            status: $status,
             contextData: is_array($data['context_data'] ?? null) ? $data['context_data'] : [],
             timeoutAt: isset($data['timeout_at']) ? (string) $data['timeout_at'] : null,
             traceId: isset($data['trace_id']) ? (string) $data['trace_id'] : null,

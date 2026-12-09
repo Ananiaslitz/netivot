@@ -4,20 +4,37 @@ declare(strict_types=1);
 
 namespace KtorSec\Sdk\Transport;
 
+use CurlHandle;
 use KtorSec\Sdk\Exception\KtorSecException;
 
 final class CurlTransport implements HttpTransportInterface
 {
+    private ?CurlHandle $handle = null;
+
     public function __construct(
-        private readonly int $timeoutSeconds = 15
+        private readonly float $timeoutSeconds = 15.0,
+        private readonly float $connectTimeoutSeconds = 5.0,
     ) {
+    }
+
+    public function __destruct()
+    {
+        if ($this->handle !== null) {
+            curl_close($this->handle);
+            $this->handle = null;
+        }
     }
 
     public function send(string $method, string $url, array $headers, ?string $body = null): array
     {
-        $ch = curl_init($url);
-        if ($ch === false) {
-            throw new KtorSecException(0, 'CURL_INIT_FAILED', 'Failed to initialize cURL');
+        if ($this->handle === null) {
+            $ch = curl_init();
+            if ($ch === false) {
+                throw new KtorSecException(0, 'CURL_INIT_FAILED', 'Failed to initialize cURL');
+            }
+            $this->handle = $ch;
+        } else {
+            curl_reset($this->handle);
         }
 
         $headerLines = [];
@@ -25,26 +42,26 @@ final class CurlTransport implements HttpTransportInterface
             $headerLines[] = "{$k}: {$v}";
         }
 
-        curl_setopt_array($ch, [
+        curl_setopt_array($this->handle, [
+            CURLOPT_URL => $url,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => $this->timeoutSeconds,
+            CURLOPT_CONNECTTIMEOUT_MS => max(1, (int) round($this->connectTimeoutSeconds * 1000)),
+            CURLOPT_TIMEOUT_MS => max(1, (int) round($this->timeoutSeconds * 1000)),
             CURLOPT_HTTPHEADER => $headerLines,
         ]);
 
         if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+            curl_setopt($this->handle, CURLOPT_POSTFIELDS, $body);
         }
 
-        $rawBody = curl_exec($ch);
+        $rawBody = curl_exec($this->handle);
         if ($rawBody === false) {
-            $err = curl_error($ch);
-            curl_close($ch);
+            $err = curl_error($this->handle);
             throw new KtorSecException(0, 'NETWORK_ERROR', $err);
         }
 
-        $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $statusCode = (int) curl_getinfo($this->handle, CURLINFO_HTTP_CODE);
 
         return [
             'statusCode' => $statusCode,

@@ -15,4 +15,15 @@ final class KtorSecException extends RuntimeException
     ) {
         parent::__construct("[{$statusCode}] {$errorCode}: {$message}", $statusCode);
     }
+
+    public function isConflict(): bool
+    {
+        return $this->statusCode === 409;
+    }
+
+    public function isRetryable(): bool
+    {
+        return in_array($this->statusCode, [429, 502, 503, 504], true)
+            || ($this->statusCode === 409 && $this->errorCode === 'OPTIMISTIC_LOCK_CONFLICT');
+    }
 }

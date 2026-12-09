@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KtorSec\Sdk\Model;
 
 use KtorSec\Sdk\Enum\TenantStatus;
+use KtorSec\Sdk\Exception\KtorSecException;
 
 final readonly class Tenant
 {
@@ -26,10 +27,14 @@ final readonly class Tenant
      */
     public static function fromArray(array $data): self
     {
+        $rawStatus = (string) ($data['status'] ?? '');
+        $status = TenantStatus::tryFrom($rawStatus)
+            ?? throw new KtorSecException(500, 'INVALID_PAYLOAD', "Unknown tenant status '{$rawStatus}'");
+
         return new self(
             id: (string) ($data['id'] ?? ''),
             name: (string) ($data['name'] ?? ''),
-            status: TenantStatus::from((string) ($data['status'] ?? 'ACTIVE')),
+            status: $status,
             metadata: is_array($data['metadata'] ?? null) ? $data['metadata'] : [],
             createdAt: (string) ($data['created_at'] ?? ''),
             updatedAt: (string) ($data['updated_at'] ?? ''),

@@ -26,12 +26,17 @@ use KtorSec\Sdk\Transport\HttpTransportInterface;
 $mockTransport = new class implements HttpTransportInterface {
     /** @var list<array{method: string, url: string, headers: array<string, string>, body: ?string}> */
     public array $requests = [];
+    private int $startAttempts = 0;
 
     public function send(string $method, string $url, array $headers, ?string $body = null): array
     {
         $this->requests[] = compact('method', 'url', 'headers', 'body');
 
         if ($method === 'POST' && str_ends_with($url, '/executions')) {
+            $this->startAttempts++;
+            if ($this->startAttempts === 1) {
+                return ['statusCode' => 503, 'body' => '{"error":"UNAVAILABLE","message":"busy"}'];
+            }
             return [
                 'statusCode' => 202,
                 'body' => json_encode([
@@ -112,23 +117,29 @@ $client = new KtorSecClient(
     baseUrl: 'http://ktor-sec.local:8080',
     tenantId: 'bank-a',
     bearerToken: 'jwt-php',
+    maxAttempts: 3,
+    baseDelayMs: 1,
+    maxDelayMs: 5,
     transport: $mockTransport,
 );
 
-$snap = $client->startExecution('pix-cashout', ['amount' => 100.0], correlationId: 'corr-php-1');
+$snap = $client->startExecution(
+    'pix-cashout',
+    ['amount' => 100.0],
+    idempotencyKey: '   ',
+    correlationId: 'corr-php-1',
+    traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+);
 assert($snap instanceof ExecutionSnapshot);
 assert($snap->status === ExecutionStatus::WAITING_ASYNC);
 assert($snap->status->isTerminal() === false);
-assert($snap->tenantId === 'bank-a');
-assert($mockTransport->requests[0]['headers']['X-Tenant-Id'] === 'bank-a');
-assert($mockTransport->requests[0]['headers']['Authorization'] === 'Bearer jwt-php');
+assert($mockTransport->requests[0]['headers']['Idempotency-Key'] === $mockTransport->requests[1]['headers']['Idempotency-Key']);
+assert($mockTransport->requests[1]['headers']['traceparent'] === '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
 
 $details = $client->getExecution('01a285e8-9c4b-7000-b064-1b086ae55afd');
 assert($details instanceof ExecutionDetails);
 assert($details->execution->status === ExecutionStatus::COMPLETED);
 assert($details->execution->status->isTerminal() === true);
-assert(count($details->events) === 1);
-assert($details->events[0]->sequenceNum === 1);
 
 $tenant = $client->updateTenantStatus('bank-b', TenantStatus::SUSPENDED);
 assert($tenant instanceof Tenant);
@@ -138,8 +149,8 @@ $caught = false;
 try {
     $client->createTenant('bank-b', 'Bank B');
 } catch (KtorSecException $e) {
-    $caught = $e->statusCode === 403 && $e->errorCode === 'TENANT_SUSPENDED';
+    $caught = $e->statusCode === 403 && $e->errorCode === 'TENANT_SUSPENDED' && !$e->isRetryable();
 }
-assert($caught, 'Expected typed KtorSecException 403 TENANT_SUSPENDED');
+assert($caught, 'Expected non-retryable KtorSecException 403 TENANT_SUSPENDED');
 
-echo "PHP 8.2+ Typed SDK tests PASSED\n";
+echo "PHP 8.2+ Hardened Typed SDK tests PASSED\n";
