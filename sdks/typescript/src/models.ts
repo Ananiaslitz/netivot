@@ -9,6 +9,19 @@ export type ExecutionStatus =
 
 export type TenantStatus = "ACTIVE" | "SUSPENDED";
 
+export const TERMINAL_EXECUTION_STATUSES: ReadonlySet<ExecutionStatus> = new Set([
+  "COMPLETED",
+  "FAILED",
+  "COMPENSATED",
+  "COMPENSATION_FAILED",
+]);
+
+export interface RetryPolicy {
+  maxAttempts: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+}
+
 export interface ExecutionSnapshot {
   execution_id: string;
   workflow_name: string;
@@ -62,17 +75,22 @@ export interface KtorSecClientOptions {
   tenantId?: string;
   bearerToken?: string;
   timeoutMs?: number;
+  retryPolicy?: RetryPolicy;
   fetchFn?: typeof fetch;
 }
 
-export interface StartExecutionOptions {
-  idempotencyKey?: string;
-  correlationId?: string;
+export interface RequestOptions {
   traceId?: string;
+  traceparent?: string;
   tenantId?: string;
+  signal?: AbortSignal;
 }
 
-export interface ResumeExecutionOptions {
+export interface StartExecutionOptions extends RequestOptions {
   idempotencyKey?: string;
-  tenantId?: string;
+  correlationId?: string;
+}
+
+export interface ResumeExecutionOptions extends RequestOptions {
+  idempotencyKey?: string;
 }
