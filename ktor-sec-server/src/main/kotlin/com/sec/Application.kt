@@ -1,6 +1,7 @@
 package com.sec
 
 import com.sec.application.usecase.AdminOperationsUseCase
+import com.sec.application.usecase.FeatureFlagUseCase
 import com.sec.application.usecase.ProcessStuckExecutionsUseCase
 import com.sec.application.usecase.ProcessTimeoutsUseCase
 import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
@@ -20,6 +21,7 @@ import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
 import com.sec.infrastructure.persistence.PostgresDefinitionRepository
 import com.sec.infrastructure.persistence.PostgresExecutionRepository
+import com.sec.infrastructure.persistence.PostgresFeatureFlagRepository
 import com.sec.infrastructure.persistence.PostgresOutboxRepository
 import com.sec.infrastructure.persistence.PostgresTenantRepository
 import com.sec.infrastructure.security.AuthConfig
@@ -34,6 +36,7 @@ import com.sec.interfaces.rest.adminRoutes
 import com.sec.interfaces.rest.configureGlobalErrorHandling
 import com.sec.interfaces.rest.docsRoutes
 import com.sec.interfaces.rest.executionQueryRoutes
+import com.sec.interfaces.rest.featureFlagRoutes
 import com.sec.interfaces.rest.tenantRoutes
 import com.sec.interfaces.rest.workflowRoutes
 import io.ktor.http.HttpStatusCode
@@ -138,6 +141,7 @@ fun Application.secModule(
     val executionRepository = PostgresExecutionRepository(dataSource, appJson, settings.dataProtector)
     val outboxRepository = PostgresOutboxRepository(dataSource, appJson, settings.dataProtector)
     val tenantRepository = PostgresTenantRepository(dataSource, appJson)
+    val featureFlagRepository = PostgresFeatureFlagRepository(dataSource, appJson)
 
     val conditionEvaluator = ConditionEvaluator()
     val graphValidator = GraphValidator(conditionEvaluator)
@@ -160,8 +164,9 @@ fun Application.secModule(
     val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine, sagaMetrics)
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
+    val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository)
     val executionSemaphore = Semaphore(settings.maxConcurrentExecutions)
-    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, sagaMetrics, tenantUseCase)
+    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, sagaMetrics, tenantUseCase, featureFlagUseCase)
     val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, tenantUseCase)
     val processTimeoutsUseCase = ProcessTimeoutsUseCase(definitionRepository, executionRepository, sagaEngine)
     val processStuckExecutionsUseCase = ProcessStuckExecutionsUseCase(definitionRepository, executionRepository, sagaEngine)
@@ -225,6 +230,7 @@ fun Application.secModule(
         executionQueryRoutes(executionRepository)
         adminRoutes(adminOperationsUseCase, definitionRepository, appJson)
         tenantRoutes(tenantUseCase)
+        featureFlagRoutes(featureFlagUseCase)
     }
 }
 
