@@ -28,7 +28,8 @@ class StartWorkflowUseCase(
     private val sagaEngine: SagaEngine,
     private val executionSemaphore: Semaphore = Semaphore(64),
     private val metrics: SagaMetricsPort = NoOpSagaMetrics,
-    private val tenantUseCase: TenantUseCase? = null
+    private val tenantUseCase: TenantUseCase? = null,
+    private val featureFlagUseCase: FeatureFlagUseCase? = null
 ) {
     suspend fun execute(
         workflowName: String,
@@ -46,12 +47,19 @@ class StartWorkflowUseCase(
             return StartWorkflowResult(execution = existing, isIdempotentReplay = true)
         }
 
-        val definition = definitionRepository.findLatest(workflowName)
+        val resolvedCorrelationId = correlationId?.takeIf { it.isNotBlank() } ?: UuidV7.generate().toString()
+        val definition = featureFlagUseCase?.resolveWorkflowDefinition(workflowName, validatedTenant, resolvedCorrelationId)
+            ?: definitionRepository.findLatest(workflowName)
             ?: throw WorkflowNotFoundException("Workflow '$workflowName' is not registered")
 
         val now = Instant.now()
         val executionId = UuidV7.generate()
-        val resolvedCorrelationId = correlationId?.takeIf { it.isNotBlank() } ?: UuidV7.generate().toString()
+        val flagsSnapshot = featureFlagUseCase?.resolveFlagsObject(validatedTenant)
+        val effectivePayload = if (flagsSnapshot != null && flagsSnapshot.isNotEmpty()) {
+            JsonObject(initialPayload + ("_flags" to flagsSnapshot))
+        } else {
+            initialPayload
+        }
 
         val execution = Execution(
             id = executionId,
@@ -61,7 +69,7 @@ class StartWorkflowUseCase(
             correlationId = resolvedCorrelationId,
             currentState = definition.initialState,
             status = ExecutionStatus.RUNNING,
-            contextData = initialPayload,
+            contextData = effectivePayload,
             timeoutAt = null,
             traceId = traceId,
             tenantId = validatedTenant,
@@ -75,7 +83,7 @@ class StartWorkflowUseCase(
             sequenceNum = 1,
             stateName = definition.initialState,
             eventType = EventType.WORKFLOW_STARTED,
-            payload = initialPayload,
+            payload = effectivePayload,
             createdAt = now
         )
 

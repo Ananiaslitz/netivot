@@ -26,6 +26,7 @@ class ConditionEvaluator(
 
     private val compiler = CelCompilerFactory.standardCelCompilerBuilder()
         .addVar("payload", MapType.create(SimpleType.STRING, SimpleType.DYN))
+        .addVar("flags", MapType.create(SimpleType.STRING, SimpleType.DYN))
         .setResultType(SimpleType.BOOL)
         .build()
 
@@ -70,7 +71,9 @@ class ConditionEvaluator(
     fun evaluatePrepared(expression: String, preparedPayload: Map<String, Any?>): Boolean {
         return try {
             val program = compileAndCache(expression)
-            val result = program.eval(mapOf("payload" to preparedPayload))
+            @Suppress("UNCHECKED_CAST")
+            val flagsMap = (preparedPayload["_flags"] as? Map<String, Any?>) ?: emptyMap()
+            val result = program.eval(mapOf("payload" to preparedPayload, "flags" to flagsMap))
             result as? Boolean ?: throw ConditionEvaluationException(
                 "CEL expression '$expression' did not return a Boolean, got: ${result?.javaClass?.simpleName}"
             )

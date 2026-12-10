@@ -1,0 +1,114 @@
+package com.sec.application.usecase
+
+import com.sec.domain.model.FeatureFlag
+import com.sec.domain.model.WorkflowDefinition
+import com.sec.domain.model.WorkflowNotFoundException
+import com.sec.domain.model.WorkflowRollout
+import com.sec.domain.port.DefinitionRepository
+import com.sec.domain.port.FeatureFlagPort
+import com.sec.domain.port.WorkflowRolloutPort
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.time.Instant
+
+class FeatureFlagUseCase(
+    private val featureFlagPort: FeatureFlagPort,
+    private val workflowRolloutPort: WorkflowRolloutPort,
+    private val definitionRepository: DefinitionRepository
+) {
+    suspend fun listFlags(): List<FeatureFlag> = featureFlagPort.listFlags()
+
+    suspend fun upsertFlag(
+        key: String,
+        tenantId: String = "*",
+        enabled: Boolean,
+        value: JsonElement = JsonPrimitive(true),
+        description: String = ""
+    ): FeatureFlag {
+        val cleanKey = key.trim()
+        if (cleanKey.isEmpty() || cleanKey.length > 128) {
+            throw IllegalArgumentException("Flag key must be between 1 and 128 characters")
+        }
+        val cleanTenant = tenantId.trim().ifEmpty { "*" }
+        return featureFlagPort.upsertFlag(
+            FeatureFlag(
+                key = cleanKey,
+                tenantId = cleanTenant,
+                enabled = enabled,
+                value = value,
+                description = description.trim(),
+                updatedAt = Instant.now()
+            )
+        )
+    }
+
+    suspend fun deleteFlag(key: String, tenantId: String = "*"): Boolean =
+        featureFlagPort.deleteFlag(key.trim(), tenantId.trim().ifEmpty { "*" })
+
+    suspend fun listRollouts(): List<WorkflowRollout> = workflowRolloutPort.listRollouts()
+
+    suspend fun upsertRollout(
+        workflowName: String,
+        tenantId: String = "*",
+        targetVersion: String,
+        percentage: Int,
+        enabled: Boolean = true
+    ): WorkflowRollout {
+        val cleanWf = workflowName.trim()
+        val cleanVer = targetVersion.trim()
+        if (cleanWf.isEmpty() || cleanVer.isEmpty()) {
+            throw IllegalArgumentException("workflowName and targetVersion must not be blank")
+        }
+        definitionRepository.findByNameAndVersion(cleanWf, cleanVer)
+            ?: throw WorkflowNotFoundException("Workflow '$cleanWf' version '$cleanVer' is not registered")
+
+        return workflowRolloutPort.upsertRollout(
+            WorkflowRollout(
+                workflowName = cleanWf,
+                tenantId = tenantId.trim().ifEmpty { "*" },
+                targetVersion = cleanVer,
+                percentage = percentage,
+                enabled = enabled,
+                updatedAt = Instant.now()
+            )
+        )
+    }
+
+    suspend fun deleteRollout(workflowName: String, tenantId: String = "*"): Boolean =
+        workflowRolloutPort.deleteRollout(workflowName.trim(), tenantId.trim().ifEmpty { "*" })
+
+    suspend fun resolveFlagsObject(tenantId: String): JsonObject {
+        val resolved = featureFlagPort.resolveFlagsForTenant(tenantId)
+        return JsonObject(resolved)
+    }
+
+    suspend fun resolveWorkflowDefinition(
+        workflowName: String,
+        tenantId: String,
+        routingKey: String
+    ): WorkflowDefinition {
+        val rollout = workflowRolloutPort.findEffectiveRollout(workflowName, tenantId)
+        if (rollout != null && rollout.enabled && rollout.percentage > 0) {
+            val bucket = deterministicBucket("$workflowName:$tenantId:$routingKey")
+            if (bucket < rollout.percentage) {
+                definitionRepository.findByNameAndVersion(workflowName, rollout.targetVersion)?.let {
+                    return it
+                }
+            }
+        }
+        return definitionRepository.findLatest(workflowName)
+            ?: throw WorkflowNotFoundException("Workflow '$workflowName' is not registered")
+    }
+
+    companion object {
+        fun deterministicBucket(seed: String): Int {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(seed.toByteArray(StandardCharsets.UTF_8))
+            val value = ((digest[0].toInt() and 0xFF) shl 8) or (digest[1].toInt() and 0xFF)
+            return value % 100
+        }
+    }
+}
