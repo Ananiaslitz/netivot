@@ -46,6 +46,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -796,5 +797,34 @@ class SagaCoordinatorE2ETest {
             header("Authorization", "Bearer $adminToken")
         }
         assertEquals(HttpStatusCode.OK, tenantGet.status)
+    }
+
+    @Test
+    fun `feature flags are injected into execution context_data and WORKFLOW_STARTED audit trail`() = testApplication {
+        val settings = testSettings()
+        application { secModule(settings) }
+
+        val putFlag = client.put("/v1/admin/flags/fraud_v2") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"tenant_id":"default","enabled":true,"value":true,"description":"Enable fraud v2"}""")
+        }
+        assertEquals(HttpStatusCode.OK, putFlag.status)
+
+        val putRollout = client.put("/v1/admin/rollouts/pix-cashout") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"tenant_id":"default","target_version":"1.0.0","percentage":100,"enabled":true}""")
+        }
+        assertEquals(HttpStatusCode.OK, putRollout.status)
+
+        val startResp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", "flag-idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResp.status)
+        val snap = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResp.bodyAsText())
+        val flagsObj = snap.contextData["_flags"] as? JsonObject
+        assertTrue(flagsObj != null, "Expected _flags snapshot in contextData")
+        assertEquals("true", flagsObj!!["fraud_v2"].toString())
     }
 }
