@@ -152,6 +152,14 @@
             </svg>
             Tenants
           </button>
+          <button onclick="switchView('flags')" id="nav-flags"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
+            </svg>
+            Feature Flags &amp; Canary
+          </button>
 
           <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability
             &amp; API</div>
@@ -516,9 +524,11 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white tracking-tight">Tenant Registry</h1>
-            <p class="text-xs text-slate-400 mt-0.5">Manage multi-tenant isolation boundaries, registration, and lifecycle status (ACTIVE / SUSPENDED).</p>
+            <p class="text-xs text-slate-400 mt-0.5">Manage multi-tenant isolation boundaries, registration, and
+              lifecycle status (ACTIVE / SUSPENDED).</p>
           </div>
-          <button onclick="openModal('newTenantModal')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+          <button onclick="openModal('newTenantModal')"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
             <span>+ Register Tenant</span>
           </button>
         </div>
@@ -527,7 +537,8 @@
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-3 px-4">Tenant ID (Slug)</th>
                   <th class="py-3 px-4">Display Name</th>
                   <th class="py-3 px-4">Status</th>
@@ -536,6 +547,76 @@
                 </tr>
               </thead>
               <tbody id="tenantsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW 5: FEATURE FLAGS & CANARY -->
+      <main id="view-flags" class="hidden flex-1 p-4 lg:p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white tracking-tight">Feature Flags &amp; Canary Rollouts</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Inject auditable <code
+                class="text-sky-300">flags.&lt;key&gt;</code> into CEL expressions and route traffic across workflow
+              versions.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openModal('upsertFlagModal')"
+              class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">+ Upsert
+              Flag</button>
+            <button onclick="openModal('upsertRolloutModal')"
+              class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">+
+              Configure Canary</button>
+          </div>
+        </div>
+
+        <!-- CEL Flags Table -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">CEL Feature Flags</span>
+            <span class="text-[11px] text-slate-500">Global scope uses <code class="text-slate-300">*</code>; tenant
+              overrides take precedence</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Flag Key</th>
+                  <th class="py-3 px-4">Tenant</th>
+                  <th class="py-3 px-4">State</th>
+                  <th class="py-3 px-4">Value (JSON)</th>
+                  <th class="py-3 px-4">Description</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="flagsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Canary Rollouts Table -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Workflow Canary Rollouts</span>
+            <span class="text-[11px] text-slate-500">Deterministic SHA-256 bucket routing per <code
+                class="text-slate-300">correlation_id</code></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Workflow</th>
+                  <th class="py-3 px-4">Tenant</th>
+                  <th class="py-3 px-4">Target Version</th>
+                  <th class="py-3 px-4">Traffic Split</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="rolloutsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
             </table>
           </div>
         </section>
@@ -792,7 +873,8 @@
   </div>
 
   <!-- MODAL: NEW TENANT -->
-  <div id="newTenantModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+  <div id="newTenantModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-white">Register New Tenant</h3>
@@ -812,8 +894,108 @@
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('newTenantModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitCreateTenant()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Register Tenant</button>
+        <button onclick="closeModal('newTenantModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitCreateTenant()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Register
+          Tenant</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPSERT FLAG -->
+  <div id="upsertFlagModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Upsert Feature Flag</h3>
+        <button onclick="closeModal('upsertFlagModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Flag Key</label>
+            <input id="flagKeyInput" type="text" placeholder="use_antifraud_v2"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant Scope</label>
+            <input id="flagTenantInput" type="text" value="*" placeholder="* or tenant-id"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 items-center">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">JSON Value</label>
+            <input id="flagValueInput" type="text" value="true"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-200 mt-5 cursor-pointer">
+            <input id="flagEnabledInput" type="checkbox" checked
+              class="rounded bg-slate-950 border-slate-700 text-sky-500" />
+            Enabled
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Description</label>
+          <input id="flagDescInput" type="text" placeholder="Optional audit description"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('upsertFlagModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitUpsertFlag()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save Flag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPSERT CANARY ROLLOUT -->
+  <div id="upsertRolloutModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Configure Canary Rollout</h3>
+        <button onclick="closeModal('upsertRolloutModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Workflow Name</label>
+            <input id="rolloutWfInput" type="text" value="pix-cashout"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant Scope</label>
+            <input id="rolloutTenantInput" type="text" value="*"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Target Version</label>
+            <input id="rolloutVerInput" type="text" value="1.0.0"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Percentage (0-100)</label>
+            <input id="rolloutPctInput" type="number" min="0" max="100" value="10"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+          <input id="rolloutEnabledInput" type="checkbox" checked
+            class="rounded bg-slate-950 border-slate-700 text-indigo-500" />
+          Enabled
+        </label>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('upsertRolloutModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitUpsertRollout()"
+          class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save
+          Rollout</button>
       </div>
     </div>
   </div>
@@ -976,7 +1158,7 @@
     }
 
     function switchView(view) {
-      ['executions', 'workflows', 'simulate', 'tenants'].forEach(v => {
+      ['executions', 'workflows', 'simulate', 'tenants', 'flags'].forEach(v => {
         document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
         const nav = document.getElementById('nav-' + v);
         if (v === view) {
@@ -988,6 +1170,7 @@
       toggleSidebar(false);
       if (view === 'workflows') loadWorkflowsView();
       if (view === 'tenants') loadTenantsView();
+      if (view === 'flags') loadFlagsAndRolloutsView();
     }
 
     // ---------- Health & Stats ----------
@@ -1611,7 +1794,7 @@
           .join('') || '<option value="default">default</option>';
         simSel.innerHTML = activeOpts;
         modalSel.innerHTML = activeOpts;
-      } catch {}
+      } catch { }
     }
 
     async function loadTenantsView() {
@@ -1673,6 +1856,129 @@
       } catch (err) {
         showToast('Failed to update tenant status: ' + err.message, 'error');
       }
+    }
+
+    // ---------- Feature Flags & Canary Rollouts ----------
+    async function loadFlagsAndRolloutsView() {
+      try {
+        const [flags, rollouts] = await Promise.all([
+          apiFetch('/v1/admin/flags'),
+          apiFetch('/v1/admin/rollouts')
+        ]);
+        const fb = document.getElementById('flagsBody');
+        fb.innerHTML = (!flags || flags.length === 0)
+          ? '<tr><td colspan="6" class="py-8 text-center text-slate-500">No feature flags configured.</td></tr>'
+          : flags.map(f => `
+            <tr class="hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-mono text-white font-medium">${escapeHtml(f.key)}</td>
+              <td class="py-3 px-4 font-mono text-sky-300">${escapeHtml(f.tenant_id)}</td>
+              <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${f.enabled ? 'ENABLED' : 'DISABLED'}</span>
+              </td>
+              <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(JSON.stringify(f.value))}</td>
+              <td class="py-3 px-4 text-slate-400">${escapeHtml(f.description || '—')}</td>
+              <td class="py-3 px-4 text-right space-x-1.5">
+                <button onclick='toggleFlagEnabled(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
+                <button onclick="deleteFlag('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+              </td>
+            </tr>
+          `).join('');
+
+        const rb = document.getElementById('rolloutsBody');
+        rb.innerHTML = (!rollouts || rollouts.length === 0)
+          ? '<tr><td colspan="6" class="py-8 text-center text-slate-500">No canary rollouts configured.</td></tr>'
+          : rollouts.map(r => `
+            <tr class="hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-medium text-white">${escapeHtml(r.workflow_name)}</td>
+              <td class="py-3 px-4 font-mono text-sky-300">${escapeHtml(r.tenant_id)}</td>
+              <td class="py-3 px-4 font-mono text-indigo-300">v${escapeHtml(r.target_version)}</td>
+              <td class="py-3 px-4">
+                <div class="flex items-center gap-2">
+                  <div class="w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-indigo-500" style="width:${Number(r.percentage)}%"></div></div>
+                  <span class="font-mono tabular-nums text-slate-200">${escapeHtml(r.percentage)}%</span>
+                </div>
+              </td>
+              <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${r.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${r.enabled ? 'ACTIVE' : 'PAUSED'}</span>
+              </td>
+              <td class="py-3 px-4 text-right">
+                <button onclick="deleteRollout('${escapeHtml(r.workflow_name)}', '${escapeHtml(r.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+              </td>
+            </tr>
+          `).join('');
+      } catch (err) {
+        showToast('Failed to load flags/rollouts: ' + err.message, 'error');
+      }
+    }
+
+    async function submitUpsertFlag() {
+      const key = document.getElementById('flagKeyInput').value.trim();
+      const tenant_id = document.getElementById('flagTenantInput').value.trim() || '*';
+      const enabled = document.getElementById('flagEnabledInput').checked;
+      const description = document.getElementById('flagDescInput').value.trim();
+      let value = true;
+      try { value = JSON.parse(document.getElementById('flagValueInput').value); }
+      catch (e) { showToast('Invalid JSON value: ' + e.message, 'error'); return; }
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(key)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id, enabled, value, description })
+        });
+        closeModal('upsertFlagModal');
+        showToast(`Flag '${key}' saved`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Failed to save flag: ' + err.message, 'error'); }
+    }
+
+    async function toggleFlagEnabled(flag) {
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(flag.key)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenant_id: flag.tenant_id,
+            enabled: !flag.enabled,
+            value: flag.value,
+            description: flag.description || ''
+          })
+        });
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Toggle failed: ' + err.message, 'error'); }
+    }
+
+    async function deleteFlag(key, tenantId) {
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(key)}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' });
+        showToast(`Deleted flag '${key}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
+    }
+
+    async function submitUpsertRollout() {
+      const wf = document.getElementById('rolloutWfInput').value.trim();
+      const tenant_id = document.getElementById('rolloutTenantInput').value.trim() || '*';
+      const target_version = document.getElementById('rolloutVerInput').value.trim();
+      const percentage = parseInt(document.getElementById('rolloutPctInput').value, 10) || 0;
+      const enabled = document.getElementById('rolloutEnabledInput').checked;
+      try {
+        await apiFetch(`/v1/admin/rollouts/${encodeURIComponent(wf)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id, target_version, percentage, enabled })
+        });
+        closeModal('upsertRolloutModal');
+        showToast(`Canary rollout saved for '${wf}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Failed to save rollout: ' + err.message, 'error'); }
+    }
+
+    async function deleteRollout(wf, tenantId) {
+      try {
+        await apiFetch(`/v1/admin/rollouts/${encodeURIComponent(wf)}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' });
+        showToast(`Deleted rollout for '${wf}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
     }
 
     // ---------- Boot ----------
