@@ -80,7 +80,10 @@ class ConditionEvaluator(
         } catch (e: CelValidationException) {
             throw ConditionEvaluationException("Invalid CEL expression '$expression': ${e.message}", e)
         } catch (e: CelEvaluationException) {
-            if (e.message?.contains("No such key", ignoreCase = true) == true) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("No such key", ignoreCase = true) ||
+                msg.contains("not present", ignoreCase = true)
+            ) {
                 false
             } else {
                 throw ConditionEvaluationException("Failed to evaluate CEL expression '$expression': ${e.message}", e)

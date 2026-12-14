@@ -15,6 +15,7 @@ import com.sec.domain.port.SagaMetricsPort
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
 data class StartWorkflowResult(
@@ -54,9 +55,20 @@ class StartWorkflowUseCase(
 
         val now = Instant.now()
         val executionId = UuidV7.generate()
-        val flagsSnapshot = featureFlagUseCase?.resolveFlagsObject(validatedTenant)
-        val effectivePayload = if (flagsSnapshot != null && flagsSnapshot.isNotEmpty()) {
-            JsonObject(initialPayload + ("_flags" to flagsSnapshot))
+        val detailedFlags = featureFlagUseCase?.resolveFlagsDetailed(validatedTenant, resolvedCorrelationId, initialPayload).orEmpty()
+        val effectivePayload = if (detailedFlags.isNotEmpty()) {
+            val flagsObj = JsonObject(detailedFlags.mapValues { it.value.value })
+            val variantsMap = detailedFlags.mapNotNull { (k, res) ->
+                res.variant?.let { k to JsonPrimitive(it) }
+            }.toMap()
+            detailedFlags.forEach { (k, res) ->
+                metrics.recordFlagEvaluation(k, res.variant ?: "default", res.reason)
+            }
+            val extra = buildMap<String, kotlinx.serialization.json.JsonElement> {
+                put("_flags", flagsObj)
+                if (variantsMap.isNotEmpty()) put("_flag_variants", JsonObject(variantsMap))
+            }
+            JsonObject(initialPayload + extra)
         } else {
             initialPayload
         }

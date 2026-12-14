@@ -1,6 +1,11 @@
 package com.sec.application.usecase
 
+import com.sec.domain.engine.ConditionEvaluator
+import com.sec.domain.engine.FeatureFlagEvaluator
 import com.sec.domain.model.FeatureFlag
+import com.sec.domain.model.FlagEvaluationResult
+import com.sec.domain.model.FlagRule
+import com.sec.domain.model.FlagVariant
 import com.sec.domain.model.WorkflowDefinition
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.model.WorkflowRollout
@@ -17,8 +22,11 @@ import java.time.Instant
 class FeatureFlagUseCase(
     private val featureFlagPort: FeatureFlagPort,
     private val workflowRolloutPort: WorkflowRolloutPort,
-    private val definitionRepository: DefinitionRepository
+    private val definitionRepository: DefinitionRepository,
+    private val conditionEvaluator: ConditionEvaluator = ConditionEvaluator()
 ) {
+    private val flagEvaluator = FeatureFlagEvaluator(conditionEvaluator)
+
     suspend fun listFlags(): List<FeatureFlag> = featureFlagPort.listFlags()
 
     suspend fun upsertFlag(
@@ -26,12 +34,18 @@ class FeatureFlagUseCase(
         tenantId: String = "*",
         enabled: Boolean,
         value: JsonElement = JsonPrimitive(true),
-        description: String = ""
+        description: String = "",
+        rolloutPercentage: Int = 100,
+        salt: String = "",
+        stickinessKey: String = "correlation_id",
+        variants: List<FlagVariant> = emptyList(),
+        rules: List<FlagRule> = emptyList()
     ): FeatureFlag {
         val cleanKey = key.trim()
         if (cleanKey.isEmpty() || cleanKey.length > 128) {
             throw IllegalArgumentException("Flag key must be between 1 and 128 characters")
         }
+        rules.forEach { conditionEvaluator.validateSyntax(it.condition) }
         val cleanTenant = tenantId.trim().ifEmpty { "*" }
         return featureFlagPort.upsertFlag(
             FeatureFlag(
@@ -40,6 +54,11 @@ class FeatureFlagUseCase(
                 enabled = enabled,
                 value = value,
                 description = description.trim(),
+                rolloutPercentage = rolloutPercentage,
+                salt = salt.trim(),
+                stickinessKey = stickinessKey.trim().ifEmpty { "correlation_id" },
+                variants = variants,
+                rules = rules,
                 updatedAt = Instant.now()
             )
         )
@@ -47,6 +66,18 @@ class FeatureFlagUseCase(
 
     suspend fun deleteFlag(key: String, tenantId: String = "*"): Boolean =
         featureFlagPort.deleteFlag(key.trim(), tenantId.trim().ifEmpty { "*" })
+
+    suspend fun evaluateFlag(
+        key: String,
+        tenantId: String = "default",
+        correlationId: String,
+        payload: JsonObject = JsonObject(emptyMap())
+    ): FlagEvaluationResult {
+        val flags = featureFlagPort.findEffectiveFlagsForTenant(tenantId)
+        val flag = flags.firstOrNull { it.key == key.trim() }
+            ?: return FlagEvaluationResult(key.trim(), JsonPrimitive(false), "NOT_FOUND")
+        return flagEvaluator.evaluate(flag, tenantId, correlationId, payload)
+    }
 
     suspend fun listRollouts(): List<WorkflowRollout> = workflowRolloutPort.listRollouts()
 
@@ -80,9 +111,22 @@ class FeatureFlagUseCase(
     suspend fun deleteRollout(workflowName: String, tenantId: String = "*"): Boolean =
         workflowRolloutPort.deleteRollout(workflowName.trim(), tenantId.trim().ifEmpty { "*" })
 
-    suspend fun resolveFlagsObject(tenantId: String): JsonObject {
-        val resolved = featureFlagPort.resolveFlagsForTenant(tenantId)
-        return JsonObject(resolved)
+    suspend fun resolveFlagsDetailed(
+        tenantId: String,
+        correlationId: String = "",
+        payload: JsonObject = JsonObject(emptyMap())
+    ): Map<String, FlagEvaluationResult> {
+        val flags = featureFlagPort.findEffectiveFlagsForTenant(tenantId)
+        return flagEvaluator.evaluateAllDetailed(flags, tenantId, correlationId, payload)
+    }
+
+    suspend fun resolveFlagsObject(
+        tenantId: String,
+        correlationId: String = "",
+        payload: JsonObject = JsonObject(emptyMap())
+    ): JsonObject {
+        val evaluated = resolveFlagsDetailed(tenantId, correlationId, payload).mapValues { it.value.value }
+        return JsonObject(evaluated)
     }
 
     suspend fun resolveWorkflowDefinition(
