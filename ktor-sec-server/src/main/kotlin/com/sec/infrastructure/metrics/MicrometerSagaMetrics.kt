@@ -23,4 +23,13 @@ class MicrometerSagaMetrics(
         registry.timer("ktor_sec_step_duration_seconds", "workflow", workflow, "state", state)
             .record(durationMs, TimeUnit.MILLISECONDS)
     }
+
+    override fun recordFlagEvaluation(flagKey: String, variant: String, reason: String) {
+        registry.counter(
+            "ktor_sec_flag_evaluations_total",
+            "flag", flagKey,
+            "variant", variant,
+            "reason", reason
+        ).increment()
+    }
 }

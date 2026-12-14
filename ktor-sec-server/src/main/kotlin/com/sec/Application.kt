@@ -164,7 +164,7 @@ fun Application.secModule(
     val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine, sagaMetrics)
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
-    val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository)
+    val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository, conditionEvaluator)
     val executionSemaphore = Semaphore(settings.maxConcurrentExecutions)
     val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, sagaMetrics, tenantUseCase, featureFlagUseCase)
     val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, tenantUseCase)

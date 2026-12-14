@@ -1,11 +1,14 @@
 package com.sec.infrastructure.persistence
 
 import com.sec.domain.model.FeatureFlag
+import com.sec.domain.model.FlagRule
+import com.sec.domain.model.FlagVariant
 import com.sec.domain.model.WorkflowRollout
 import com.sec.domain.port.FeatureFlagPort
 import com.sec.domain.port.WorkflowRolloutPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,12 +20,17 @@ class PostgresFeatureFlagRepository(
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) : FeatureFlagPort, WorkflowRolloutPort {
 
-    override suspend fun resolveFlagsForTenant(tenantId: String): Map<String, JsonElement> =
+    private val variantsSerializer = ListSerializer(FlagVariant.serializer())
+    private val rulesSerializer = ListSerializer(FlagRule.serializer())
+
+    override suspend fun findEffectiveFlagsForTenant(tenantId: String): List<FeatureFlag> =
         withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
                 conn.prepareStatement(
                     """
-                    SELECT flag_key, tenant_id, enabled, value_json::text AS val_json
+                    SELECT flag_key, tenant_id, enabled, value_json::text AS val_json, description,
+                           rollout_percentage, salt, stickiness_key,
+                           variants_json::text AS variants_raw, rules_json::text AS rules_raw, updated_at
                     FROM feature_flags
                     WHERE tenant_id IN ('*', ?)
                     ORDER BY CASE WHEN tenant_id = '*' THEN 0 ELSE 1 END ASC
@@ -30,16 +38,12 @@ class PostgresFeatureFlagRepository(
                 ).use { ps ->
                     ps.setString(1, tenantId)
                     ps.executeQuery().use { rs ->
-                        val result = linkedMapOf<String, JsonElement>()
+                        val byKey = linkedMapOf<String, FeatureFlag>()
                         while (rs.next()) {
-                            val key = rs.getString("flag_key")
-                            val enabled = rs.getBoolean("enabled")
-                            val rawVal = rs.getString("val_json") ?: "true"
-                            val parsed = runCatching { json.parseToJsonElement(rawVal) }
-                                .getOrElse { JsonPrimitive(true) }
-                            result[key] = if (enabled) parsed else JsonPrimitive(false)
+                            val flag = rs.toFeatureFlag()
+                            byKey[flag.key] = flag
                         }
-                        result
+                        byKey.values.toList()
                     }
                 }
             }
@@ -49,7 +53,9 @@ class PostgresFeatureFlagRepository(
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """
-                SELECT flag_key, tenant_id, enabled, value_json::text AS val_json, description, updated_at
+                SELECT flag_key, tenant_id, enabled, value_json::text AS val_json, description,
+                       rollout_percentage, salt, stickiness_key,
+                       variants_json::text AS variants_raw, rules_json::text AS rules_raw, updated_at
                 FROM feature_flags
                 ORDER BY flag_key ASC, tenant_id ASC
                 """.trimIndent()
@@ -65,14 +71,24 @@ class PostgresFeatureFlagRepository(
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """
-                INSERT INTO feature_flags (flag_key, tenant_id, enabled, value_json, description, updated_at)
-                VALUES (?, ?, ?, ?::jsonb, ?, NOW())
+                INSERT INTO feature_flags (
+                    flag_key, tenant_id, enabled, value_json, description,
+                    rollout_percentage, salt, stickiness_key, variants_json, rules_json, updated_at
+                )
+                VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?::jsonb, NOW())
                 ON CONFLICT (flag_key, tenant_id) DO UPDATE SET
                     enabled = EXCLUDED.enabled,
                     value_json = EXCLUDED.value_json,
                     description = EXCLUDED.description,
+                    rollout_percentage = EXCLUDED.rollout_percentage,
+                    salt = EXCLUDED.salt,
+                    stickiness_key = EXCLUDED.stickiness_key,
+                    variants_json = EXCLUDED.variants_json,
+                    rules_json = EXCLUDED.rules_json,
                     updated_at = NOW()
-                RETURNING flag_key, tenant_id, enabled, value_json::text AS val_json, description, updated_at
+                RETURNING flag_key, tenant_id, enabled, value_json::text AS val_json, description,
+                          rollout_percentage, salt, stickiness_key,
+                          variants_json::text AS variants_raw, rules_json::text AS rules_raw, updated_at
                 """.trimIndent()
             ).use { ps ->
                 ps.setString(1, flag.key)
@@ -80,6 +96,11 @@ class PostgresFeatureFlagRepository(
                 ps.setBoolean(3, flag.enabled)
                 ps.setString(4, json.encodeToString(JsonElement.serializer(), flag.value))
                 ps.setString(5, flag.description)
+                ps.setInt(6, flag.rolloutPercentage)
+                ps.setString(7, flag.salt)
+                ps.setString(8, flag.stickinessKey)
+                ps.setString(9, json.encodeToString(variantsSerializer, flag.variants))
+                ps.setString(10, json.encodeToString(rulesSerializer, flag.rules))
                 ps.executeQuery().use { rs ->
                     rs.next()
                     rs.toFeatureFlag()
@@ -173,13 +194,22 @@ class PostgresFeatureFlagRepository(
 
     private fun ResultSet.toFeatureFlag(): FeatureFlag {
         val rawVal = getString("val_json") ?: "true"
-        val parsed = runCatching { json.parseToJsonElement(rawVal) }.getOrElse { JsonPrimitive(true) }
+        val parsedVal = runCatching { json.parseToJsonElement(rawVal) }.getOrElse { JsonPrimitive(true) }
+        val rawVariants = getString("variants_raw") ?: "[]"
+        val parsedVariants = runCatching { json.decodeFromString(variantsSerializer, rawVariants) }.getOrElse { emptyList() }
+        val rawRules = getString("rules_raw") ?: "[]"
+        val parsedRules = runCatching { json.decodeFromString(rulesSerializer, rawRules) }.getOrElse { emptyList() }
         return FeatureFlag(
             key = getString("flag_key"),
             tenantId = getString("tenant_id"),
             enabled = getBoolean("enabled"),
-            value = parsed,
+            value = parsedVal,
             description = getString("description") ?: "",
+            rolloutPercentage = getInt("rollout_percentage"),
+            salt = getString("salt") ?: "",
+            stickinessKey = getString("stickiness_key") ?: "correlation_id",
+            variants = parsedVariants,
+            rules = parsedRules,
             updatedAt = getTimestamp("updated_at").toInstant()
         )
     }
