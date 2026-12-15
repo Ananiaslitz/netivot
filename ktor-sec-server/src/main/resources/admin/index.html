@@ -941,6 +941,31 @@
           <input id="flagDescInput" type="text" placeholder="Optional audit description"
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
         </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Rollout %</label>
+            <input id="flagRolloutInput" type="number" min="0" max="100" value="100"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Stickiness Key</label>
+            <input id="flagStickinessInput" type="text" value="correlation_id" placeholder="payload.account_id"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Salt</label>
+            <input id="flagSaltInput" type="text" placeholder="optional salt"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Variants (JSON Array)</label>
+          <textarea id="flagVariantsInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">CEL Targeting Rules (JSON Array)</label>
+          <textarea id="flagRulesInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+        </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
         <button onclick="closeModal('upsertFlagModal')"
@@ -1875,7 +1900,10 @@
               <td class="py-3 px-4">
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${f.enabled ? 'ENABLED' : 'DISABLED'}</span>
               </td>
-              <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(JSON.stringify(f.value))}</td>
+              <td class="py-3 px-4 font-mono text-slate-300">
+                <div>${escapeHtml(JSON.stringify(f.value))}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(f.rollout_percentage ?? 100)}% · ${escapeHtml(f.stickiness_key || 'correlation_id')}${(f.variants && f.variants.length) ? ` · ${f.variants.length} variants` : ''}${(f.rules && f.rules.length) ? ` · ${f.rules.length} rules` : ''}</div>
+              </td>
               <td class="py-3 px-4 text-slate-400">${escapeHtml(f.description || '—')}</td>
               <td class="py-3 px-4 text-right space-x-1.5">
                 <button onclick='toggleFlagEnabled(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
@@ -1916,14 +1944,20 @@
       const tenant_id = document.getElementById('flagTenantInput').value.trim() || '*';
       const enabled = document.getElementById('flagEnabledInput').checked;
       const description = document.getElementById('flagDescInput').value.trim();
-      let value = true;
-      try { value = JSON.parse(document.getElementById('flagValueInput').value); }
-      catch (e) { showToast('Invalid JSON value: ' + e.message, 'error'); return; }
+      const rollout_percentage = parseInt(document.getElementById('flagRolloutInput').value, 10) || 0;
+      const stickiness_key = document.getElementById('flagStickinessInput').value.trim() || 'correlation_id';
+      const salt = document.getElementById('flagSaltInput').value.trim();
+      let value = true, variants = [], rules = [];
+      try {
+        value = JSON.parse(document.getElementById('flagValueInput').value);
+        variants = JSON.parse(document.getElementById('flagVariantsInput').value || '[]');
+        rules = JSON.parse(document.getElementById('flagRulesInput').value || '[]');
+      } catch (e) { showToast('Invalid JSON: ' + e.message, 'error'); return; }
       try {
         await apiFetch(`/v1/admin/flags/${encodeURIComponent(key)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenant_id, enabled, value, description })
+          body: JSON.stringify({ tenant_id, enabled, value, description, rollout_percentage, stickiness_key, salt, variants, rules })
         });
         closeModal('upsertFlagModal');
         showToast(`Flag '${key}' saved`, 'success');
@@ -1940,7 +1974,12 @@
             tenant_id: flag.tenant_id,
             enabled: !flag.enabled,
             value: flag.value,
-            description: flag.description || ''
+            description: flag.description || '',
+            rollout_percentage: flag.rollout_percentage ?? 100,
+            stickiness_key: flag.stickiness_key || 'correlation_id',
+            salt: flag.salt || '',
+            variants: flag.variants || [],
+            rules: flag.rules || []
           })
         });
         loadFlagsAndRolloutsView();
