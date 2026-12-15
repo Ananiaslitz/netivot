@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import com.sec.contracts.ExecutionSnapshotResponse
 import com.sec.contracts.WorkflowSummaryResponse
 import com.sec.secModule
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.patch
@@ -826,5 +827,57 @@ class SagaCoordinatorE2ETest {
         val flagsObj = snap.contextData["_flags"] as? JsonObject
         assertTrue(flagsObj != null, "Expected _flags snapshot in contextData")
         assertEquals("true", flagsObj!!["fraud_v2"].toString())
+
+        // Deterministic dry-run evaluation with CEL rule + stickiness_key
+        val putDetFlag = client.put("/v1/admin/flags/scoring_tier") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                """
+                {
+                  "tenant_id": "default",
+                  "enabled": true,
+                  "value": "standard",
+                  "rollout_percentage": 100,
+                  "salt": "s-e2e",
+                  "stickiness_key": "payload.account_id",
+                  "variants": [
+                    {"name": "control", "value": "v1", "weight": 50},
+                    {"name": "challenger", "value": "v2", "weight": 50}
+                  ],
+                  "rules": [
+                    {"condition": "payload.vip == true", "value": "vip_fast"}
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+        assertEquals(HttpStatusCode.OK, putDetFlag.status)
+
+        val evalVip = client.post("/v1/admin/flags/scoring_tier/evaluate") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"tenant_id":"default","correlation_id":"c-1","payload":{"vip":true,"account_id":"acc-9"}}""")
+        }
+        assertEquals(HttpStatusCode.OK, evalVip.status)
+        assertTrue(evalVip.bodyAsText().contains("RULE_MATCH"))
+        assertTrue(evalVip.bodyAsText().contains("vip_fast"))
+
+        // Start execution hitting A/B/n variant bucketing -> _flag_variants + Prometheus metric
+        val startAb = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", "ab-idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 100.0, "vip": false, "account_id": "acc-42"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startAb.status)
+        val abSnap = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startAb.bodyAsText())
+        val variantsObj = abSnap.contextData["_flag_variants"] as? JsonObject
+        assertTrue(variantsObj != null && variantsObj.containsKey("scoring_tier"), "Expected _flag_variants in contextData")
+
+        val metricsBody = client.get("/metrics").bodyAsText()
+        assertTrue(metricsBody.contains("ktor_sec_flag_evaluations_total"), "Expected ktor_sec_flag_evaluations_total metric")
+
+        // Cleanup flags/rollouts so shared Testcontainers DB remains clean for sibling tests
+        client.delete("/v1/admin/rollouts/pix-cashout?tenant=default")
+        client.delete("/v1/admin/flags/fraud_v2?tenant=default")
+        client.delete("/v1/admin/flags/scoring_tier?tenant=default")
     }
 }
