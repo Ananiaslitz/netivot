@@ -67,6 +67,26 @@
         { "expr": "hikaricp_connections_idle", "legendFormat": "idle" },
         { "expr": "hikaricp_connections_pending", "legendFormat": "pending" }
       ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Feature Flag Evaluations (A/B/n Variants & Reasons)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (flag, variant, reason) (rate(ktor_sec_flag_evaluations_total[1m]))", "legendFormat": "{{flag}} [{{variant}} / {{reason}}]" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Feature Flag Cumulative Variant Distribution",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (flag, variant) (ktor_sec_flag_evaluations_total)", "legendFormat": "{{flag}}:{{variant}}" }
+      ]
     }
   ]
 }
