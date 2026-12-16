@@ -95,8 +95,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Tenant is suspended or X-Tenant-Id header mismatches JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Workflow not found
+          description: Workflow or Tenant not found
           content:
             application/json:
               schema:
@@ -128,6 +134,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExecutionSnapshot"
+        "403":
+          description: Tenant is suspended or X-Tenant-Id header mismatches JWT
+        "404":
+          description: Execution or Tenant not found
         "404":
           description: Execution not found
         "409":
@@ -294,6 +304,148 @@ paths:
           description: Invalid status or protected default tenant
         "404":
           description: Tenant not found
+  /health/live:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Alive
+  /health/ready:
+    get:
+      summary: Readiness probe (PostgreSQL connectivity)
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Database unavailable
+  /v1/admin/workflows/{workflowName}/mermaid:
+    get:
+      summary: Render Mermaid DAG for latest workflow version (Admin)
+      parameters:
+        - name: workflowName
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Mermaid graph definition (text/plain)
+        "404":
+          description: Workflow not found
+  /v1/admin/flags:
+    get:
+      summary: List all Feature Flags 2.0 (Admin)
+      responses:
+        "200":
+          description: List of feature flags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeatureFlagResponse"
+  /v1/admin/flags/{flagKey}:
+    put:
+      summary: Create or update a deterministic Feature Flag (Admin)
+      parameters:
+        - name: flagKey
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertFlagRequest"
+      responses:
+        "200":
+          description: Feature flag saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureFlagResponse"
+    delete:
+      summary: Delete a Feature Flag (Admin)
+      parameters:
+        - name: flagKey
+          in: path
+          required: true
+          schema: { type: string }
+        - name: tenant
+          in: query
+          schema: { type: string, default: "*" }
+      responses:
+        "200":
+          description: Deletion result
+  /v1/admin/flags/{flagKey}/evaluate:
+    post:
+      summary: Dry-run deterministic Feature Flag evaluation (Admin)
+      parameters:
+        - name: flagKey
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluateFlagRequest"
+      responses:
+        "200":
+          description: Evaluation result with bucket, variant, and reason
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluateFlagResponse"
+  /v1/admin/rollouts:
+    get:
+      summary: List all workflow Canary rollouts (Admin)
+      responses:
+        "200":
+          description: List of workflow rollouts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkflowRolloutResponse"
+  /v1/admin/rollouts/{workflowName}:
+    put:
+      summary: Configure Canary rollout for a workflow version (Admin)
+      parameters:
+        - name: workflowName
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertRolloutRequest"
+      responses:
+        "200":
+          description: Rollout saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRolloutResponse"
+        "404":
+          description: Workflow version not found
+    delete:
+      summary: Delete a Canary rollout (Admin)
+      parameters:
+        - name: workflowName
+          in: path
+          required: true
+          schema: { type: string }
+        - name: tenant
+          in: query
+          schema: { type: string, default: "*" }
+      responses:
+        "200":
+          description: Deletion result
 components:
   securitySchemes:
     bearerAuth:
@@ -329,6 +481,88 @@ components:
         tenant_id: { type: string, default: default }
         version: { type: integer, format: int64 }
         created_at: { type: string }
+        updated_at: { type: string }
+    FlagVariant:
+      type: object
+      required: [name, value, weight]
+      properties:
+        name: { type: string }
+        value: {}
+        weight: { type: integer, minimum: 0, maximum: 100 }
+    FlagRule:
+      type: object
+      required: [condition, value]
+      properties:
+        condition: { type: string }
+        value: {}
+    UpsertFlagRequest:
+      type: object
+      properties:
+        tenant_id: { type: string, default: "*" }
+        enabled: { type: boolean, default: true }
+        value: {}
+        description: { type: string }
+        rollout_percentage: { type: integer, minimum: 0, maximum: 100, default: 100 }
+        salt: { type: string }
+        stickiness_key: { type: string, default: "correlation_id" }
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagVariant"
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagRule"
+    FeatureFlagResponse:
+      type: object
+      properties:
+        key: { type: string }
+        tenant_id: { type: string }
+        enabled: { type: boolean }
+        value: {}
+        description: { type: string }
+        rollout_percentage: { type: integer }
+        salt: { type: string }
+        stickiness_key: { type: string }
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagVariant"
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagRule"
+        updated_at: { type: string }
+    EvaluateFlagRequest:
+      type: object
+      properties:
+        tenant_id: { type: string, default: "default" }
+        correlation_id: { type: string }
+        payload: { type: object, additionalProperties: true }
+    EvaluateFlagResponse:
+      type: object
+      properties:
+        key: { type: string }
+        value: {}
+        reason: { type: string }
+        bucket: { type: integer, nullable: true }
+        variant: { type: string, nullable: true }
+    UpsertRolloutRequest:
+      type: object
+      required: [target_version, percentage]
+      properties:
+        tenant_id: { type: string, default: "*" }
+        target_version: { type: string }
+        percentage: { type: integer, minimum: 0, maximum: 100 }
+        enabled: { type: boolean, default: true }
+    WorkflowRolloutResponse:
+      type: object
+      properties:
+        workflow_name: { type: string }
+        tenant_id: { type: string }
+        target_version: { type: string }
+        percentage: { type: integer }
+        enabled: { type: boolean }
         updated_at: { type: string }
     ExecutionEvent:
       type: object
@@ -391,4 +625,86 @@ components:
         status: { type: string, enum: [ACTIVE, SUSPENDED] }
         metadata: { type: object, additionalProperties: true }
         created_at: { type: string }
+        updated_at: { type: string }
+    FlagVariant:
+      type: object
+      required: [name, value, weight]
+      properties:
+        name: { type: string }
+        value: {}
+        weight: { type: integer, minimum: 0, maximum: 100 }
+    FlagRule:
+      type: object
+      required: [condition, value]
+      properties:
+        condition: { type: string }
+        value: {}
+    UpsertFlagRequest:
+      type: object
+      properties:
+        tenant_id: { type: string, default: "*" }
+        enabled: { type: boolean, default: true }
+        value: {}
+        description: { type: string }
+        rollout_percentage: { type: integer, minimum: 0, maximum: 100, default: 100 }
+        salt: { type: string }
+        stickiness_key: { type: string, default: "correlation_id" }
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagVariant"
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagRule"
+    FeatureFlagResponse:
+      type: object
+      properties:
+        key: { type: string }
+        tenant_id: { type: string }
+        enabled: { type: boolean }
+        value: {}
+        description: { type: string }
+        rollout_percentage: { type: integer }
+        salt: { type: string }
+        stickiness_key: { type: string }
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagVariant"
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlagRule"
+        updated_at: { type: string }
+    EvaluateFlagRequest:
+      type: object
+      properties:
+        tenant_id: { type: string, default: "default" }
+        correlation_id: { type: string }
+        payload: { type: object, additionalProperties: true }
+    EvaluateFlagResponse:
+      type: object
+      properties:
+        key: { type: string }
+        value: {}
+        reason: { type: string }
+        bucket: { type: integer, nullable: true }
+        variant: { type: string, nullable: true }
+    UpsertRolloutRequest:
+      type: object
+      required: [target_version, percentage]
+      properties:
+        tenant_id: { type: string, default: "*" }
+        target_version: { type: string }
+        percentage: { type: integer, minimum: 0, maximum: 100 }
+        enabled: { type: boolean, default: true }
+    WorkflowRolloutResponse:
+      type: object
+      properties:
+        workflow_name: { type: string }
+        tenant_id: { type: string }
+        target_version: { type: string }
+        percentage: { type: integer }
+        enabled: { type: boolean }
         updated_at: { type: string }
