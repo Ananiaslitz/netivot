@@ -8,9 +8,9 @@ A high-concurrency, CNCF-aligned **Saga Execution Coordinator (SEC)** built with
 - **Web & HTTP Client**: Ktor 3.x (Netty server engine, CIO client engine)
 - **Serialization**: `kotlinx.serialization` (JSON) + `charleskorn/kaml` (YAML without reflection)
 - **Expression Engine**: `dev.cel:cel` (Common Expression Language with lazy Map adapter)
-- **Database**: PostgreSQL 16 + HikariCP + Flyway (`V1`–`V8`) + JDBC (`JSONB` + `FOR UPDATE SKIP LOCKED`)
+- **Database**: PostgreSQL 16 + HikariCP + Flyway (`V1`–`V11`) + JDBC (`JSONB` + `FOR UPDATE SKIP LOCKED`)
 - **Observability**: Micrometer + Prometheus (`/metrics`), Grafana auto-provisioned dashboards, OpenTelemetry OTLP + W3C `traceparent`, CloudEvents 1.0 Outbox
-- **Security**: Multi-tenancy (`X-Tenant-Id`), JWT `HS256` & OIDC `RS256` JWKS + RBAC, LGPD field masking & AES-256-GCM Key Ring rotation
+- **Security & Control Plane**: Multi-tenancy Registry (`X-Tenant-Id`, `STRICT`/`AUTO_PROVISION`), Deterministic Feature Flags 2.0 (A/B/n + CEL rules) & Canary Rollouts, JWT `HS256` & OIDC `RS256` JWKS + RBAC, LGPD field masking & AES-256-GCM Key Ring rotation
 - **License**: [Apache License 2.0](./LICENSE)
 
 ## Multi-Module Architecture
@@ -21,9 +21,11 @@ ktor-sec/
 ├── ktor-sec-sdk/         # Lightweight Kotlin Client SDK (KtorSecClient)
 ├── ktor-sec-core/        # Pure Domain (SagaEngine, CompensationEngine, GraphValidator, CEL, UuidV7) & Use Cases
 ├── ktor-sec-cli/         # Offline CLI (validate, mermaid, eval-cel)
-├── ktor-sec-server/      # Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & Web UI
+├── ktor-sec-server/      # Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & CNCF Admin UI
+├── sdks/                 # Official Polyglot SDKs (Java 21, Go, TypeScript, PHP 8.2+)
 ├── charts/ktor-sec/      # Official Kubernetes Helm Chart (HPA, PDB, ServiceAccount, ServiceMonitor)
 ├── observability/        # Prometheus config, Alert rules, and auto-provisioned Grafana dashboard
+├── scripts/              # End-to-end live verification harness (verify-all-endpoints.ps1)
 └── docs/formal/          # TLA+ formal specification (SagaCoordinator.tla)
 ```
 
@@ -59,6 +61,7 @@ val started = client.startExecution(
 |---|---|---|
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | `localhost:5432/ktor_sec` | PostgreSQL 16 JDBC connection |
 | `AUTH_ENABLED` | `false` | Enables JWT authentication & RBAC (`SEC_VIEWER`, `SEC_EXECUTOR`, `SEC_ADMIN`) |
+| `TENANCY_MODE` | `STRICT` | `STRICT` (requires registered `ACTIVE` tenant) or `AUTO_PROVISION` |
 | `OIDC_JWKS_URL` / `JWT_ISSUER` / `JWT_AUDIENCE` | — | Enables `RS256` OIDC verification via JWKS |
 | `JWT_SECRET` | — | Required (>=32 chars) when `AUTH_ENABLED=true` without `OIDC_JWKS_URL` |
 | `MASK_FIELDS` | — | Comma-separated fields masked in `workflow_events` (e.g. `cpf,pix_key`) |

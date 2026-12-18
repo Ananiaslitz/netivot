@@ -11,7 +11,7 @@ All SDKs share consistent guarantees:
 | Language | Location | Runtime / Dependencies | Test Command (Docker) |
 |---|---|---|---|
 | **Kotlin** | [ktor-sec-sdk](../ktor-sec-sdk) | JVM 21 / Ktor CIO | `gradle :ktor-sec-sdk:test` |
-| **Java 21** | [sdks/java](java) | JDK 21 `java.net.http.HttpClient` (zero deps) | `javac` + `java KtorSecJavaClientTest` |
+| **Java 21** | [sdks/java](java) | JDK 21 `java.net.http.HttpClient` + `jackson-databind` | `gradle test` |
 | **Go** | [sdks/go](go) | Go 1.23+ stdlib `net/http` (zero deps) | `go test -v ./...` |
-| **TypeScript / Node.js** | [sdks/typescript](typescript) | Node 20+ native `fetch` (zero runtime deps) | `npm install && npm test` |
-| **PHP** | [sdks/php](php) | PHP 8.1+ `ext-curl` + `ext-json` (zero deps) | `php tests/KtorSecClientTest.php` |
+| **TypeScript / Node.js** | [sdks/typescript](typescript) | Node 20+ native `fetch` (zero runtime deps) | `npm ci && npm test` |
+| **PHP** | [sdks/php](php) | PHP 8.2+ `ext-curl` + `ext-json` (zero deps) | `php -d zend.assertions=1 -d assert.exception=1 tests/KtorSecClientTest.php` |
