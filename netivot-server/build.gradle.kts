@@ -23,7 +23,7 @@ val logbackVersion = "1.5.16"
 val junitVersion = "5.11.4"
 val mockkVersion = "1.13.16"
 val testcontainersVersion = "1.20.4"
-val wiremockVersion = "3.10.0"
+val wiremockVersion = "3.13.3"
 
 dependencies {
     implementation(project(":netivot-contracts"))
