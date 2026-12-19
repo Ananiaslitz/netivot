@@ -14,7 +14,7 @@ application {
 
 val ktorVersion = "3.1.1"
 val coroutinesVersion = "1.10.1"
-val flywayVersion = "10.22.0"
+val flywayVersion = "13.15.0"
 val hikariVersion = "6.2.1"
 val postgresVersion = "42.7.5"
 val micrometerVersion = "1.14.4"
