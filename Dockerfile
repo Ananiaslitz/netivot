@@ -1,4 +1,4 @@
-FROM gradle:8.14-jdk21 AS builder
+FROM gradle:9.9-jdk21 AS builder
 WORKDIR /app
 COPY build.gradle.kts settings.gradle.kts gradle.properties ./
 COPY netivot-contracts/build.gradle.kts netivot-contracts/
