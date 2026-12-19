@@ -25,5 +25,5 @@ subprojects {
 tasks.register("validateWorkflows") {
     group = "verification"
     description = "Validates all bundled workflow YAML definitions"
-    dependsOn(":ktor-sec-cli:validateBundledWorkflows")
+    dependsOn(":netivot-cli:validateBundledWorkflows")
 }

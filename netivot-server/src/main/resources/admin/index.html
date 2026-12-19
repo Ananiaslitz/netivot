@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Netivot Admin Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      securityLevel: 'strict',
+      themeVariables: {
+        darkMode: true,
+        background: '#090d16',
+        primaryColor: '#1e293b',
+        primaryTextColor: '#f1f5f9',
+        primaryBorderColor: '#475569',
+        lineColor: '#64748b',
+        secondaryColor: '#0f172a',
+        tertiaryColor: '#1e293b',
+        fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif'
+      }
+    });
+    window.__mermaid = mermaid;
+  </script>
+  <style>
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    @keyframes shimmer {
+      0% {
+        background-position: -400px 0;
+      }
+
+      100% {
+        background-position: 400px 0;
+      }
+    }
+
+    .skeleton {
+      background: linear-gradient(90deg, #0f172a 25%, #1e293b 50%, #0f172a 75%);
+      background-size: 800px 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+  </style>
+</head>
+
+<body class="bg-[#090d16] text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div class="flex min-h-screen">
+    <!-- Mobile sidebar backdrop -->
+    <div id="sidebarBackdrop" onclick="toggleSidebar(false)"
+      class="fixed inset-0 bg-black/60 backdrop-blur-xs z-30 hidden lg:hidden"></div>
+
+    <!-- Left Sidebar (240px) -->
+    <aside id="sidebar"
+      class="fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 bg-[#0c1220] border-r border-slate-800/80 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+      <div>
+        <!-- Brand -->
+        <div class="h-14 px-4 flex items-center justify-between border-b border-slate-800/80">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+              <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <div>
+              <div class="text-sm font-semibold tracking-tight text-white leading-none">Netivot</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Saga Control Plane</div>
+            </div>
+          </div>
+          <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-400 hover:text-white p-1">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Nav -->
+        <nav class="p-3 space-y-1">
+          <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Operations</div>
+          <button onclick="switchView('executions')" id="nav-executions"
+            class="nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-sky-500/10 text-sky-400 border border-sky-500/20">
+            <span class="flex items-center gap-2.5">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+              </svg>
+              Executions
+            </span>
+            <span id="navWaitingBadge"
+              class="hidden px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 tabular-nums">0</span>
+          </button>
+          <button onclick="switchView('workflows')" id="nav-workflows"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
+            Workflows &amp; DAGs
+          </button>
+          <button onclick="switchView('simulate')" id="nav-simulate"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Start / Simulate
+          </button>
+          <button onclick="switchView('tenants')" id="nav-tenants"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+            Tenants
+          </button>
+          <button onclick="switchView('flags')" id="nav-flags"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
+            </svg>
+            Feature Flags &amp; Canary
+          </button>
+
+          <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability
+            &amp; API</div>
+          <a href="/docs" target="_blank" rel="noopener"
+            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
+            <span class="flex items-center gap-2.5">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              OpenAPI /docs
+            </span>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+          <a href="/metrics" target="_blank" rel="noopener"
+            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
+            <span class="flex items-center gap-2.5">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+              Prometheus
+            </span>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Footer Auth Chip -->
+      <div class="p-3 border-t border-slate-800/80 space-y-2">
+        <button onclick="openJwtModal()"
+          class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs transition-colors">
+          <span class="flex items-center gap-2 text-slate-300 font-medium">
+            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            Bearer JWT
+          </span>
+          <span id="jwtStatusBadge"
+            class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">None</span>
+        </button>
+        <div class="px-1 text-[11px] text-slate-500 flex items-center justify-between">
+          <span>CNCF Console</span>
+          <span class="font-mono">v1</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Top Utility Bar (56px) -->
+      <header
+        class="sticky top-0 z-20 h-14 bg-[#0c1220]/90 backdrop-blur-md border-b border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 flex-1 min-w-0">
+          <button onclick="toggleSidebar(true)"
+            class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div class="relative flex-1 max-w-md">
+            <svg class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none"
+              viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="quickSearch" type="text" placeholder="Search execution_id, correlation_id, or idempotency_key..."
+              class="w-full bg-slate-950/80 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none transition-colors" />
+            <button id="clearSearchBtn" onclick="clearSearch()"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs">✕</button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <!-- Health Indicator -->
+          <div id="healthBadge"
+            class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-300">
+            <span id="healthDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="healthText">Checking</span>
+          </div>
+
+          <!-- Auto-Refresh Toggle -->
+          <button id="autoRefreshBtn" onclick="toggleAutoRefresh()"
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors"
+            title="Toggle 5s auto-refresh">
+            <span id="autoRefreshDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="hidden sm:inline">Live 5s</span>
+          </button>
+
+          <!-- Primary CTA -->
+          <button onclick="openNewExecutionModal()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm shadow-sky-600/20 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>New Execution</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Error Banner -->
+      <div id="errorBanner"
+        class="hidden mx-4 lg:mx-6 mt-4 rounded-xl bg-rose-950/50 border border-rose-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 text-sm text-rose-200">
+          <svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span id="errorBannerMsg">Failed to load data.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="errorJwtBtn" onclick="openJwtModal()"
+            class="hidden px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-medium text-rose-100">Configure
+            JWT</button>
+          <button onclick="refreshAll()"
+            class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white">Retry</button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: EXECUTIONS -->
+      <main id="view-executions" class="flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white tracking-tight">Saga Executions</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Real-time control plane for distributed state machines, async
+              callbacks, and LIFO compensations.</p>
+          </div>
+          <div class="text-xs text-slate-500 tabular-nums" id="lastSyncLabel">Last sync: —</div>
+        </div>
+
+        <!-- Real DB KPI Strip -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <button onclick="quickFilterStatus('')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Total Sagas</div>
+            <div id="kpiTotal" class="text-2xl font-bold text-white mt-1 tabular-nums">—</div>
+          </button>
+          <button onclick="quickFilterStatus('COMPLETED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-emerald-400/90">Completed</div>
+            <div id="kpiCompleted" class="text-2xl font-bold text-emerald-400 mt-1 tabular-nums">—</div>
+          </button>
+          <button onclick="quickFilterStatus('WAITING_ASYNC')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-amber-400/90">Waiting Async</div>
+            <div id="kpiWaiting" class="text-2xl font-bold text-amber-400 mt-1 tabular-nums">—</div>
+          </button>
+          <button onclick="quickFilterStatus('COMPENSATED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-sky-400/90">Compensated</div>
+            <div id="kpiCompensated" class="text-2xl font-bold text-sky-400 mt-1 tabular-nums">—</div>
+          </button>
+          <button onclick="quickFilterStatus('FAILED')"
+            class="text-left rounded-xl bg-[#0e1526] hover:bg-[#121b30] border border-slate-800/90 p-3.5 transition-colors col-span-2 sm:col-span-1">
+            <div class="text-[11px] font-medium uppercase tracking-wider text-rose-400/90">Failed / Comp. Failed</div>
+            <div id="kpiFailed" class="text-2xl font-bold text-rose-400 mt-1 tabular-nums">—</div>
+          </button>
+        </section>
+
+        <!-- Filters Toolbar -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-3 flex flex-wrap items-center gap-2.5">
+          <select id="filterStatus" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+            <option value="">All Statuses</option>
+            <option value="RUNNING">RUNNING</option>
+            <option value="WAITING_ASYNC">WAITING_ASYNC</option>
+            <option value="COMPLETED">COMPLETED</option>
+            <option value="COMPENSATING">COMPENSATING</option>
+            <option value="COMPENSATED">COMPENSATED</option>
+            <option value="FAILED">FAILED</option>
+            <option value="COMPENSATION_FAILED">COMPENSATION_FAILED</option>
+          </select>
+
+          <select id="filterWorkflow" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+            <option value="">All Workflows</option>
+          </select>
+
+          <select id="filterTenant" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+            <option value="">All Tenants</option>
+          </select>
+
+          <select id="pageSize" onchange="applyFilters()"
+            class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-500">
+            <option value="25">25 / page</option>
+            <option value="50" selected>50 / page</option>
+            <option value="100">100 / page</option>
+          </select>
+
+          <button onclick="resetAllFilters()"
+            class="px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Clear</button>
+
+          <div class="ml-auto flex items-center gap-2">
+            <button onclick="refreshExecutions()"
+              class="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors">Refresh</button>
+          </div>
+        </section>
+
+        <!-- Executions Table -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Execution / Correlation</th>
+                  <th class="py-3 px-4">Workflow</th>
+                  <th class="py-3 px-4">Current State</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Timeout</th>
+                  <th class="py-3 px-4">Updated</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="executionsBody" class="divide-y divide-slate-800/70 text-xs">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Empty State -->
+          <div id="executionsEmpty" class="hidden py-14 px-6 text-center">
+            <div
+              class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-500 mb-3">
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                  d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+              </svg>
+            </div>
+            <div class="text-sm font-medium text-slate-200">No saga executions found</div>
+            <p class="text-xs text-slate-400 mt-1">Adjust your search or status filters, or trigger a new workflow
+              execution.</p>
+            <div class="mt-4 flex items-center justify-center gap-2">
+              <button onclick="resetAllFilters()"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">Clear
+                Filters</button>
+              <button onclick="openNewExecutionModal()"
+                class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start New
+                Execution</button>
+            </div>
+          </div>
+
+          <!-- Pagination Footer -->
+          <div
+            class="px-4 py-3 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between text-xs text-slate-400">
+            <span id="paginationInfo" class="tabular-nums">Showing 0 items</span>
+            <div class="flex items-center gap-2">
+              <button id="prevPageBtn" onclick="changePage(-1)" disabled
+                class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Previous</button>
+              <button id="nextPageBtn" onclick="changePage(1)" disabled
+                class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none text-slate-200">Next</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW 2: WORKFLOWS & DAGS -->
+      <main id="view-workflows" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+        <div>
+          <h1 class="text-lg font-semibold text-white tracking-tight">Workflow Definitions &amp; DAGs</h1>
+          <p class="text-xs text-slate-400 mt-0.5">Immutable state machine definitions loaded from YAML and validated at
+            startup.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div id="workflowsList" class="lg:col-span-4 space-y-3"></div>
+          <div class="lg:col-span-8 rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-col min-h-[480px]">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+              <div>
+                <div id="wfPreviewTitle" class="text-sm font-semibold text-white">Select a workflow</div>
+                <div id="wfPreviewSubtitle" class="text-xs text-slate-400">Click any workflow card on the left to
+                  inspect its state machine graph.</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="zoomDag('wfDagViewport', 0.15)"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
+                <button onclick="zoomDag('wfDagViewport', -0.15)"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
+                <button onclick="resetDagZoom('wfDagViewport')"
+                  class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
+              </div>
+            </div>
+            <div id="wfDagViewport"
+              class="flex-1 overflow-auto mt-3 rounded-lg bg-[#090d16] border border-slate-800/80 p-4 flex items-center justify-center min-h-[380px]">
+              <span class="text-xs text-slate-500">No workflow selected</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- VIEW 3: START / SIMULATE -->
+      <main id="view-simulate" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-4xl w-full mx-auto">
+        <div>
+          <h1 class="text-lg font-semibold text-white tracking-tight">Start / Simulate Saga</h1>
+          <p class="text-xs text-slate-400 mt-0.5">Dispatch a new workflow execution with explicit idempotency,
+            correlation, and JSON context payload.</p>
+        </div>
+        <div class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Workflow</label>
+              <select id="simWorkflow"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Tenant</label>
+              <select id="simTenant"
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+                <option value="default">default</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Idempotency-Key</label>
+              <div class="flex gap-1.5">
+                <input id="simIdemKey" type="text"
+                  class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+                <button onclick="document.getElementById('simIdemKey').value = crypto.randomUUID()"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">UUID</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">X-Correlation-Id</label>
+              <div class="flex gap-1.5">
+                <input id="simCorrId" type="text"
+                  class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+                <button onclick="document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8)"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Gen</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-medium text-slate-300">Initial Context Payload (JSON)</label>
+              <button onclick="loadSamplePayload('simPayload')" class="text-[11px] text-sky-400 hover:text-sky-300">Load
+                sample payload</button>
+            </div>
+            <textarea id="simPayload" rows="8" oninput="validateJsonField('simPayload', 'simPayloadErr')"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+  "account_id": "acc-12345",
+  "amount": 150.00,
+  "pix_key": "user@example.com"
+}</textarea>
+            <div id="simPayloadErr" class="hidden text-xs text-rose-400 mt-1"></div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button onclick="submitStartExecution('sim')"
+              class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start
+              Execution</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- VIEW 4: TENANTS -->
+      <main id="view-tenants" class="hidden flex-1 p-4 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white tracking-tight">Tenant Registry</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Manage multi-tenant isolation boundaries, registration, and
+              lifecycle status (ACTIVE / SUSPENDED).</p>
+          </div>
+          <button onclick="openModal('newTenantModal')"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+            <span>+ Register Tenant</span>
+          </button>
+        </div>
+
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Tenant ID (Slug)</th>
+                  <th class="py-3 px-4">Display Name</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Created At</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tenantsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW 5: FEATURE FLAGS & CANARY -->
+      <main id="view-flags" class="hidden flex-1 p-4 lg:p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white tracking-tight">Feature Flags &amp; Canary Rollouts</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Inject auditable <code
+                class="text-sky-300">flags.&lt;key&gt;</code> into CEL expressions and route traffic across workflow
+              versions.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openModal('upsertFlagModal')"
+              class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">+ Upsert
+              Flag</button>
+            <button onclick="openModal('upsertRolloutModal')"
+              class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">+
+              Configure Canary</button>
+          </div>
+        </div>
+
+        <!-- CEL Flags Table -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">CEL Feature Flags</span>
+            <span class="text-[11px] text-slate-500">Global scope uses <code class="text-slate-300">*</code>; tenant
+              overrides take precedence</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Flag Key</th>
+                  <th class="py-3 px-4">Tenant</th>
+                  <th class="py-3 px-4">State</th>
+                  <th class="py-3 px-4">Value (JSON)</th>
+                  <th class="py-3 px-4">Description</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="flagsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Canary Rollouts Table -->
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Workflow Canary Rollouts</span>
+            <span class="text-[11px] text-slate-500">Deterministic SHA-256 bucket routing per <code
+                class="text-slate-300">correlation_id</code></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Workflow</th>
+                  <th class="py-3 px-4">Tenant</th>
+                  <th class="py-3 px-4">Target Version</th>
+                  <th class="py-3 px-4">Traffic Split</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="rolloutsBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER INSPECTOR -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden"></div>
+  <aside id="inspectorDrawer"
+    class="fixed top-0 right-0 z-50 h-screen w-full max-w-3xl bg-[#0c1220] border-l border-slate-800 shadow-2xl flex flex-col translate-x-full transition-transform duration-200">
+    <!-- Drawer Header -->
+    <div class="px-5 py-4 border-b border-slate-800 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 id="drawerTitle" class="text-sm font-semibold font-mono text-white truncate">—</h2>
+          <button onclick="copyText(currentExecutionId, this)"
+            class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">Copy ID</button>
+          <span id="drawerStatusBadge"></span>
+        </div>
+        <div id="drawerMeta" class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"></div>
+      </div>
+      <button onclick="closeDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Drawer Action Bar & Sub-tabs -->
+    <div
+      class="px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/40 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1">
+        <button onclick="switchDrawerTab('timeline')" id="dtab-timeline"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30">Timeline</button>
+        <button onclick="switchDrawerTab('dag')" id="dtab-dag"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Live
+          DAG</button>
+        <button onclick="switchDrawerTab('context')" id="dtab-context"
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Context
+          JSON</button>
+      </div>
+      <div id="drawerActions" class="flex items-center gap-2"></div>
+    </div>
+
+    <!-- Drawer Body -->
+    <div class="flex-1 overflow-y-auto p-5">
+      <!-- Tab: Timeline -->
+      <div id="dpanel-timeline" class="space-y-3"></div>
+
+      <!-- Tab: Live DAG -->
+      <div id="dpanel-dag" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400">Active state is highlighted in the workflow graph.</span>
+          <div class="flex items-center gap-1.5">
+            <button onclick="zoomDag('drawerDagViewport', 0.15)"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
+            <button onclick="zoomDag('drawerDagViewport', -0.15)"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">−</button>
+            <button onclick="resetDagZoom('drawerDagViewport')"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Reset</button>
+            <button onclick="toggleFullscreenDag()"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">Fullscreen</button>
+          </div>
+        </div>
+        <div id="drawerDagViewport"
+          class="overflow-auto rounded-xl bg-[#090d16] border border-slate-800 p-4 min-h-[360px] flex items-center justify-center">
+        </div>
+      </div>
+
+      <!-- Tab: Context JSON -->
+      <div id="dpanel-context" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400">Merged JSONB execution context</span>
+          <button onclick="copyText(currentContextJson, this)"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Copy JSON</button>
+        </div>
+        <pre id="drawerContextPre"
+          class="rounded-xl bg-[#090d16] border border-slate-800 p-4 text-xs font-mono text-sky-200 overflow-x-auto leading-relaxed"></pre>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MODAL: NEW EXECUTION -->
+  <div id="newExecModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Start New Execution</h3>
+        <button onclick="closeModal('newExecModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Workflow</label>
+            <select id="modalWorkflow"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant</label>
+            <select id="modalTenant"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+              <option value="default">default</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Idempotency-Key</label>
+            <input id="modalIdemKey" type="text"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">X-Correlation-Id</label>
+            <input id="modalCorrId" type="text"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-medium text-slate-300">JSON Payload</label>
+            <button onclick="loadSamplePayload('modalPayload')"
+              class="text-[11px] text-sky-400 hover:text-sky-300">Sample</button>
+          </div>
+          <textarea id="modalPayload" rows="6" oninput="validateJsonField('modalPayload', 'modalPayloadErr')"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+  "account_id": "acc-12345",
+  "amount": 150.00,
+  "pix_key": "user@example.com"
+}</textarea>
+          <div id="modalPayloadErr" class="hidden text-xs text-rose-400 mt-1"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('newExecModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitStartExecution('modal')"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Start
+          Saga</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESUME ASYNC -->
+  <div id="resumeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Resume Async Execution</h3>
+        <button onclick="closeModal('resumeModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Correlation ID</label>
+          <input id="resumeCorrId" type="text" readonly
+            class="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Event Name</label>
+          <input id="resumeEventName" type="text" value="SPI_CONFIRMED" placeholder="e.g. SPI_CONFIRMED or SPI_REJECTED"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Event Data (JSON)</label>
+          <textarea id="resumeData" rows="5" oninput="validateJsonField('resumeData', 'resumeDataErr')"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+  "spi_status": "SETTLED"
+}</textarea>
+          <div id="resumeDataErr" class="hidden text-xs text-rose-400 mt-1"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('resumeModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitResume()"
+          class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Send Resume
+          Event</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FORCE COMPENSATE -->
+  <div id="compensateModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-rose-500/30 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-rose-300">Force LIFO Compensation</h3>
+        <button onclick="closeModal('compensateModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-300">This will execute all registered compensation actions in reverse order (LIFO)
+          for execution <span id="compTargetId" class="font-mono text-white"></span>.</p>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Audit Reason</label>
+          <input id="compReason" type="text" value="Manual compensation triggered from Admin Console"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-rose-500" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('compensateModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitCompensate()"
+          class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirm
+          Compensation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM RETRY -->
+  <div id="retryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-sky-500/30 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-sky-300">Retry Failed Execution</h3>
+        <button onclick="closeModal('retryModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 text-xs text-slate-300">
+        Re-attempt state machine execution from the current state for <span id="retryTargetId"
+          class="font-mono text-white"></span>?
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('retryModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitRetry()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Confirm
+          Retry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BEARER JWT -->
+  <div id="jwtModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Configure Bearer JWT</h3>
+        <button onclick="closeModal('jwtModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-400">Stored locally in your browser (<code
+            class="text-slate-300">localStorage</code>) and sent via <code
+            class="text-slate-300">Authorization: Bearer ...</code> when auth is enabled.</p>
+        <textarea id="jwtInput" rows="4" placeholder="Paste JWT token here..."
+          class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-100 outline-none focus:border-sky-500"></textarea>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-between">
+        <button onclick="clearJwt()"
+          class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-rose-400">Clear Token</button>
+        <div class="flex gap-2">
+          <button onclick="closeModal('jwtModal')"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+          <button onclick="saveJwt()"
+            class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save
+            Token</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW TENANT -->
+  <div id="newTenantModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Register New Tenant</h3>
+        <button onclick="closeModal('newTenantModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID (Slug)</label>
+          <input id="newTenantId" type="text" placeholder="e.g. acme-prod"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          <p class="text-[11px] text-slate-500 mt-1">Lowercase alphanumeric, hyphens or underscores, max 64 chars.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Display Name</label>
+          <input id="newTenantName" type="text" placeholder="e.g. Acme Production"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('newTenantModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitCreateTenant()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Register
+          Tenant</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPSERT FLAG -->
+  <div id="upsertFlagModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Upsert Feature Flag</h3>
+        <button onclick="closeModal('upsertFlagModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Flag Key</label>
+            <input id="flagKeyInput" type="text" placeholder="use_antifraud_v2"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant Scope</label>
+            <input id="flagTenantInput" type="text" value="*" placeholder="* or tenant-id"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 items-center">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">JSON Value</label>
+            <input id="flagValueInput" type="text" value="true"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-200 mt-5 cursor-pointer">
+            <input id="flagEnabledInput" type="checkbox" checked
+              class="rounded bg-slate-950 border-slate-700 text-sky-500" />
+            Enabled
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Description</label>
+          <input id="flagDescInput" type="text" placeholder="Optional audit description"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500" />
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Rollout %</label>
+            <input id="flagRolloutInput" type="number" min="0" max="100" value="100"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Stickiness Key</label>
+            <input id="flagStickinessInput" type="text" value="correlation_id" placeholder="payload.account_id"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Salt</label>
+            <input id="flagSaltInput" type="text" placeholder="optional salt"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Variants (JSON Array)</label>
+          <textarea id="flagVariantsInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">CEL Targeting Rules (JSON Array)</label>
+          <textarea id="flagRulesInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('upsertFlagModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitUpsertFlag()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Save Flag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPSERT CANARY ROLLOUT -->
+  <div id="upsertRolloutModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Configure Canary Rollout</h3>
+        <button onclick="closeModal('upsertRolloutModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Workflow Name</label>
+            <input id="rolloutWfInput" type="text" value="pix-cashout"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant Scope</label>
+            <input id="rolloutTenantInput" type="text" value="*"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Target Version</label>
+            <input id="rolloutVerInput" type="text" value="1.0.0"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Percentage (0-100)</label>
+            <input id="rolloutPctInput" type="number" min="0" max="100" value="10"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+          <input id="rolloutEnabledInput" type="checkbox" checked
+            class="rounded bg-slate-950 border-slate-700 text-indigo-500" />
+          Enabled
+        </label>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('upsertRolloutModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitUpsertRollout()"
+          class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Save
+          Rollout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EVALUATE FLAG (DRY-RUN) -->
+  <div id="evaluateFlagModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-[#0e1526] border border-sky-500/30 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white">Dry-Run Feature Flag: <span id="evalFlagTitle" class="font-mono text-sky-400"></span></h3>
+        <button onclick="closeModal('evaluateFlagModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tenant ID</label>
+            <input id="evalFlagTenant" type="text" value="default"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Correlation ID</label>
+            <input id="evalFlagCorrId" type="text"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Payload (JSON)</label>
+          <textarea id="evalFlagPayload" rows="4" oninput="validateJsonField('evalFlagPayload', 'evalFlagPayloadErr')"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{
+  "account_id": "acc-42",
+  "vip": false
+}</textarea>
+          <div id="evalFlagPayloadErr" class="hidden text-xs text-rose-400 mt-1"></div>
+        </div>
+        <div id="evalFlagResult" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono space-y-1"></div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
+        <button onclick="closeModal('evaluateFlagModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Close</button>
+        <button onclick="submitEvaluateFlag()"
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Simulate Evaluation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST STACK -->
+  <div id="toastStack" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+  <script>
+    // ---------- State ----------
+    let autoRefresh = true;
+    let refreshTimer = null;
+    let currentOffset = 0;
+    let currentExecutions = [];
+    let workflowsCache = [];
+    let currentExecutionId = null;
+    let currentExecution = null;
+    let currentContextJson = '{}';
+    let pendingActionExecId = null;
+    let pendingActionTenant = null;
+    let dagZoomMap = {};
+    let searchDebounce = null;
+
+    // ---------- Helpers ----------
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function authHeaders(extra = {}) {
+      const token = localStorage.getItem('netivot_jwt');
+      const headers = { ...extra };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      return headers;
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: authHeaders(options.headers || {})
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const txt = await res.text();
+          if (txt) {
+            try {
+              const j = JSON.parse(txt);
+              msg = j.message || j.error || txt;
+            } catch { msg = txt; }
+          }
+        } catch { }
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      const ct = res.headers.get('content-type') || '';
+      return ct.includes('application/json') ? res.json() : res.text();
+    }
+
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'bg-slate-900 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/90 border-rose-500/40 text-rose-200'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl border text-xs shadow-xl backdrop-blur-md transition-opacity ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toastStack').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 3200);
+    }
+
+    function showErrorBanner(err) {
+      const banner = document.getElementById('errorBanner');
+      const msgEl = document.getElementById('errorBannerMsg');
+      const jwtBtn = document.getElementById('errorJwtBtn');
+      msgEl.textContent = err.status === 401 || err.status === 403
+        ? `Authentication required (${err.status}): Configure a valid Bearer JWT to access admin endpoints.`
+        : `Control plane error: ${err.message}`;
+      jwtBtn.classList.toggle('hidden', !(err.status === 401 || err.status === 403));
+      banner.classList.remove('hidden');
+    }
+
+    function hideErrorBanner() {
+      document.getElementById('errorBanner').classList.add('hidden');
+    }
+
+    function statusBadgeHtml(status) {
+      const map = {
+        COMPLETED: { cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', pulse: false },
+        RUNNING: { cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30', pulse: true },
+        WAITING_ASYNC: { cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30', pulse: true },
+        COMPENSATING: { cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30', pulse: true },
+        COMPENSATED: { cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', pulse: false },
+        FAILED: { cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30', pulse: false },
+        COMPENSATION_FAILED: { cls: 'bg-rose-600/20 text-rose-200 border-rose-500/50', pulse: false }
+      };
+      const cfg = map[status] || { cls: 'bg-slate-800 text-slate-300 border-slate-700', pulse: false };
+      const dot = cfg.pulse
+        ? `<span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-current"></span></span>`
+        : `<span class="h-1.5 w-1.5 rounded-full bg-current"></span>`;
+      return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${cfg.cls}">${dot}${escapeHtml(status)}</span>`;
+    }
+
+    function formatRelative(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return escapeHtml(iso);
+      const diff = Math.floor((Date.now() - d.getTime()) / 1000);
+      if (diff < 60) return `${Math.max(0, diff)}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return d.toISOString().slice(0, 16).replace('T', ' ');
+    }
+
+    function formatTimeoutChip(timeoutAt, status) {
+      if (status !== 'WAITING_ASYNC' || !timeoutAt) return '<span class="text-slate-600">—</span>';
+      const ms = new Date(timeoutAt).getTime() - Date.now();
+      if (isNaN(ms)) return '<span class="text-slate-600">—</span>';
+      if (ms <= 0) {
+        return `<span data-timeout="${escapeHtml(timeoutAt)}" class="timeout-chip inline-flex items-center px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-mono text-[11px] tabular-nums">EXPIRED</span>`;
+      }
+      const totalSec = Math.floor(ms / 1000);
+      const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const sec = String(totalSec % 60).padStart(2, '0');
+      const cls = totalSec < 300
+        ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+        : 'bg-slate-800 text-slate-300 border-slate-700';
+      return `<span data-timeout="${escapeHtml(timeoutAt)}" class="timeout-chip inline-flex items-center px-2 py-0.5 rounded border font-mono text-[11px] tabular-nums ${cls}">${min}:${sec}</span>`;
+    }
+
+    function copyText(text, btn) {
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = '✓ Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        }
+        showToast('Copied to clipboard', 'success');
+      });
+    }
+
+    // ---------- Navigation & Sidebar ----------
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function switchView(view) {
+      ['executions', 'workflows', 'simulate', 'tenants', 'flags'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
+        const nav = document.getElementById('nav-' + v);
+        if (v === view) {
+          nav.className = 'nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-sky-500/10 text-sky-400 border border-sky-500/20';
+        } else {
+          nav.className = 'nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors';
+        }
+      });
+      toggleSidebar(false);
+      if (view === 'workflows') loadWorkflowsView();
+      if (view === 'tenants') loadTenantsView();
+      if (view === 'flags') loadFlagsAndRolloutsView();
+    }
+
+    // ---------- Health & Stats ----------
+    async function checkHealth() {
+      const dot = document.getElementById('healthDot');
+      const text = document.getElementById('healthText');
+      try {
+        const res = await fetch('/health/ready');
+        if (res.ok) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          text.textContent = 'Healthy';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          text.textContent = 'Degraded';
+        }
+      } catch {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.textContent = 'Offline';
+      }
+    }
+
+    async function loadStats() {
+      const wf = document.getElementById('filterWorkflow').value;
+      const tenant = document.getElementById('filterTenant').value.trim();
+      const params = new URLSearchParams();
+      if (wf) params.set('workflow', wf);
+      if (tenant) params.set('tenant', tenant);
+      try {
+        const stats = await apiFetch('/v1/admin/stats?' + params.toString());
+        const c = stats.counts || {};
+        document.getElementById('kpiTotal').textContent = stats.total ?? 0;
+        document.getElementById('kpiCompleted').textContent = c.COMPLETED ?? 0;
+        const waiting = c.WAITING_ASYNC ?? 0;
+        document.getElementById('kpiWaiting').textContent = waiting;
+        document.getElementById('kpiCompensated').textContent = c.COMPENSATED ?? 0;
+        document.getElementById('kpiFailed').textContent = (c.FAILED ?? 0) + (c.COMPENSATION_FAILED ?? 0);
+
+        const navBadge = document.getElementById('navWaitingBadge');
+        navBadge.textContent = waiting;
+        navBadge.classList.toggle('hidden', waiting === 0);
+      } catch {
+        // Handled by main executions fetch if auth fails
+      }
+    }
+
+    // ---------- Executions Table ----------
+    function renderSkeletonRows() {
+      const body = document.getElementById('executionsBody');
+      body.innerHTML = Array.from({ length: 5 }).map(() => `
+        <tr>
+          <td class="py-3.5 px-4"><div class="h-4 w-44 rounded skeleton"></div></td>
+          <td class="py-3.5 px-4"><div class="h-4 w-28 rounded skeleton"></div></td>
+          <td class="py-3.5 px-4"><div class="h-4 w-24 rounded skeleton"></div></td>
+          <td class="py-3.5 px-4"><div class="h-5 w-24 rounded-full skeleton"></div></td>
+          <td class="py-3.5 px-4"><div class="h-4 w-14 rounded skeleton"></div></td>
+          <td class="py-3.5 px-4"><div class="h-4 w-16 rounded skeleton"></div></td>
+          <td class="py-3.5 px-4 text-right"><div class="h-6 w-20 rounded skeleton ml-auto"></div></td>
+        </tr>
+      `).join('');
+    }
+
+    function actionButtonsHtml(ex) {
+      const id = escapeHtml(ex.execution_id || ex.executionId);
+      const corr = escapeHtml(ex.correlation_id || ex.correlationId);
+      const st = ex.status;
+      const btns = [];
+      if (st === 'WAITING_ASYNC') {
+        btns.push(`<button onclick="event.stopPropagation(); openResumeModal('${corr}')" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Resume</button>`);
+        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+      } else if (st === 'RUNNING') {
+        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+      } else if (st === 'FAILED' || st === 'COMPENSATION_FAILED') {
+        btns.push(`<button onclick="event.stopPropagation(); openRetryModal('${id}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-medium">Retry</button>`);
+        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+      } else {
+        btns.push(`<button onclick="event.stopPropagation(); openExecution('${id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium">Inspect</button>`);
+      }
+      return `<div class="inline-flex items-center gap-1.5">${btns.join('')}</div>`;
+    }
+
+    async function refreshExecutions(showSkeleton = false) {
+      if (showSkeleton) renderSkeletonRows();
+      const status = document.getElementById('filterStatus').value;
+      const wf = document.getElementById('filterWorkflow').value;
+      const tenant = document.getElementById('filterTenant').value.trim();
+      const query = document.getElementById('quickSearch').value.trim();
+      const limit = parseInt(document.getElementById('pageSize').value, 10) || 50;
+
+      const params = new URLSearchParams();
+      if (status) params.set('status', status);
+      if (wf) params.set('workflow', wf);
+      if (tenant) params.set('tenant', tenant);
+      if (query) params.set('query', query);
+      params.set('limit', String(limit));
+      params.set('offset', String(currentOffset));
+
+      try {
+        const list = await apiFetch('/v1/admin/executions?' + params.toString());
+        hideErrorBanner();
+        currentExecutions = Array.isArray(list) ? list : [];
+        const body = document.getElementById('executionsBody');
+        const empty = document.getElementById('executionsEmpty');
+
+        if (currentExecutions.length === 0) {
+          body.innerHTML = '';
+          empty.classList.remove('hidden');
+        } else {
+          empty.classList.add('hidden');
+          body.innerHTML = currentExecutions.map(ex => {
+            const id = ex.execution_id || ex.executionId;
+            const corr = ex.correlation_id || ex.correlationId;
+            const tenant = ex.tenant_id || ex.tenantId;
+            const wfName = ex.workflow_name || ex.workflowName;
+            const wfVer = ex.workflow_version || ex.workflowVersion;
+            const curState = ex.current_state || ex.currentState;
+            const timeoutAt = ex.timeout_at || ex.timeoutAt;
+            const updatedAt = ex.updated_at || ex.updatedAt;
+            return `
+            <tr onclick="openExecution('${escapeHtml(id)}')" class="hover:bg-slate-800/40 cursor-pointer transition-colors">
+              <td class="py-3 px-4">
+                <div class="font-mono text-slate-100 font-medium tabular-nums">${escapeHtml(id)}</div>
+                <div class="text-[11px] text-slate-400 font-mono mt-0.5">corr: ${escapeHtml(corr)}${tenant ? ` · tenant: ${escapeHtml(tenant)}` : ''}</div>
+              </td>
+              <td class="py-3 px-4">
+                <div class="font-medium text-slate-200">${escapeHtml(wfName)}</div>
+                <div class="text-[11px] text-slate-500 font-mono tabular-nums">v${escapeHtml(wfVer)}</div>
+              </td>
+              <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(curState)}</td>
+              <td class="py-3 px-4">${statusBadgeHtml(ex.status)}</td>
+              <td class="py-3 px-4">${formatTimeoutChip(timeoutAt, ex.status)}</td>
+              <td class="py-3 px-4 text-slate-400 tabular-nums" title="${escapeHtml(updatedAt)}">${formatRelative(updatedAt)}</td>
+              <td class="py-3 px-4 text-right">${actionButtonsHtml(ex)}</td>
+            </tr>
+          `;
+          }).join('');
+        }
+
+        document.getElementById('paginationInfo').textContent =
+          `Showing ${currentExecutions.length} item(s) · offset ${currentOffset}`;
+        document.getElementById('prevPageBtn').disabled = currentOffset === 0;
+        document.getElementById('nextPageBtn').disabled = currentExecutions.length < limit;
+        document.getElementById('lastSyncLabel').textContent =
+          'Last sync: ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        showErrorBanner(err);
+      }
+    }
+
+    function applyFilters() {
+      currentOffset = 0;
+      refreshAll(true);
+    }
+
+    function quickFilterStatus(status) {
+      document.getElementById('filterStatus').value = status;
+      applyFilters();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('filterStatus').value = '';
+      document.getElementById('filterWorkflow').value = '';
+      document.getElementById('filterTenant').value = '';
+      document.getElementById('quickSearch').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      applyFilters();
+    }
+
+    function clearSearch() {
+      document.getElementById('quickSearch').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      applyFilters();
+    }
+
+    function changePage(dir) {
+      const limit = parseInt(document.getElementById('pageSize').value, 10) || 50;
+      currentOffset = Math.max(0, currentOffset + dir * limit);
+      refreshExecutions(true);
+    }
+
+    async function refreshAll(showSkeleton = false) {
+      await Promise.all([loadStats(), refreshExecutions(showSkeleton), checkHealth()]);
+    }
+
+    // ---------- Slide-Over Drawer ----------
+    async function openExecution(executionId) {
+      currentExecutionId = executionId;
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('inspectorDrawer').classList.remove('translate-x-full');
+      document.getElementById('drawerTitle').textContent = executionId;
+      document.getElementById('dpanel-timeline').innerHTML = '<div class="h-24 rounded-xl skeleton"></div>';
+
+      try {
+        const details = await apiFetch('/v1/executions/' + encodeURIComponent(executionId));
+        const ex = details.execution;
+        const events = details.events || [];
+        const exId = ex.execution_id || ex.executionId;
+        const wfName = ex.workflow_name || ex.workflowName;
+        const wfVer = ex.workflow_version || ex.workflowVersion;
+        const corrId = ex.correlation_id || ex.correlationId;
+        const traceId = ex.trace_id || ex.traceId;
+        const tenantId = ex.tenant_id || ex.tenantId;
+        const curState = ex.current_state || ex.currentState;
+        currentExecution = ex;
+        currentContextJson = JSON.stringify(ex.context_data || ex.contextData || {}, null, 2);
+
+        document.getElementById('drawerStatusBadge').innerHTML = statusBadgeHtml(ex.status);
+        document.getElementById('drawerMeta').innerHTML = `
+          <span>Workflow: <strong class="text-slate-200">${escapeHtml(wfName)}</strong> v${escapeHtml(wfVer)}</span>
+          <span class="font-mono">corr: ${escapeHtml(corrId)}</span>
+          ${traceId ? `<span class="font-mono">trace: ${escapeHtml(traceId)}</span>` : ''}
+          ${tenantId ? `<span>tenant: <strong class="text-slate-200">${escapeHtml(tenantId)}</strong></span>` : ''}
+        `;
+
+        // State-guarded actions in drawer
+        const actions = [];
+        if (ex.status === 'WAITING_ASYNC') {
+          actions.push(`<button onclick="openResumeModal('${escapeHtml(corrId)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Resume</button>`);
+        }
+        if (ex.status === 'FAILED' || ex.status === 'COMPENSATION_FAILED') {
+          actions.push(`<button onclick="openRetryModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Retry</button>`);
+        }
+        if (['RUNNING', 'WAITING_ASYNC', 'FAILED', 'COMPENSATION_FAILED'].includes(ex.status)) {
+          actions.push(`<button onclick="openCompensateModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Compensate</button>`);
+        }
+        actions.push(`<button onclick="openExecution('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Refresh</button>`);
+        document.getElementById('drawerActions').innerHTML = actions.join('');
+
+        // Render Timeline
+        const evColor = {
+          WORKFLOW_STARTED: 'border-slate-600/60 bg-slate-800/60 text-slate-200',
+          STEP_OK: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+          ASYNC_WAIT: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+          ASYNC_WAITING: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+          ASYNC_RESUMED: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+          STEP_FAILED: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+          COMPENSATION_STARTED: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+          COMPENSATED: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300',
+          COMPENSATION_FAILED: 'border-rose-500/50 bg-rose-600/15 text-rose-200',
+          TIMEOUT: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+          TIMED_OUT: 'border-orange-500/40 bg-orange-500/10 text-orange-300'
+        };
+
+        document.getElementById('dpanel-timeline').innerHTML = events.length === 0
+          ? '<div class="text-xs text-slate-500 py-8 text-center">No events recorded yet.</div>'
+          : events.map(ev => {
+            const evType = ev.event_type || ev.eventType;
+            const seqNum = ev.sequence_num ?? ev.sequenceNum;
+            const stName = ev.state_name || ev.stateName;
+            const created = ev.created_at || ev.createdAt;
+            const badgeCls = evColor[evType] || 'border-slate-700 bg-slate-800 text-slate-300';
+            const payloadPretty = escapeHtml(JSON.stringify(ev.payload || {}, null, 2));
+            return `
+                <div class="rounded-xl bg-[#090d16] border border-slate-800/90 p-3.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-400 tabular-nums">#${escapeHtml(seqNum)}</span>
+                      <span class="font-mono text-xs font-semibold text-white">${escapeHtml(stName)}</span>
+                      <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeCls}">${escapeHtml(evType)}</span>
+                    </div>
+                    <span class="text-[11px] text-slate-500 font-mono tabular-nums">${escapeHtml(created)}</span>
+                  </div>
+                  <pre class="mt-2.5 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800/70 text-[11px] font-mono text-slate-300 overflow-x-auto">${payloadPretty}</pre>
+                </div>
+              `;
+          }).join('');
+
+        // Context JSON
+        document.getElementById('drawerContextPre').textContent = currentContextJson;
+
+        // Render Live DAG
+        renderMermaidInto('drawerDagViewport', wfName, curState, ex.status);
+      } catch (err) {
+        showToast('Failed to load execution: ' + err.message, 'error');
+      }
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+      document.getElementById('inspectorDrawer').classList.add('translate-x-full');
+    }
+
+    function switchDrawerTab(tab) {
+      ['timeline', 'dag', 'context'].forEach(t => {
+        document.getElementById('dpanel-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('dtab-' + t);
+        btn.className = t === tab
+          ? 'dtab px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30'
+          : 'dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent';
+      });
+    }
+
+    // ---------- Mermaid DAG ----------
+    async function renderMermaidInto(containerId, workflowName, highlightState = null, status = null) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '<span class="text-xs text-slate-500">Rendering DAG...</span>';
+      try {
+        let code = await apiFetch('/v1/admin/workflows/' + encodeURIComponent(workflowName) + '/mermaid');
+        if (highlightState) {
+          const safeState = highlightState.replace(/[^a-zA-Z0-9_-]/g, '');
+          const fill = status === 'COMPLETED' ? '#065f46'
+            : (status === 'FAILED' || status === 'COMPENSATION_FAILED') ? '#881337'
+              : status === 'WAITING_ASYNC' ? '#78350f'
+                : '#0369a1';
+          const stroke = status === 'COMPLETED' ? '#34d399'
+            : (status === 'FAILED' || status === 'COMPENSATION_FAILED') ? '#fb7185'
+              : status === 'WAITING_ASYNC' ? '#fbbf24'
+                : '#38bdf8';
+          code += `\nstyle ${safeState} fill:${fill},stroke:${stroke},stroke-width:3px,color:#ffffff`;
+        }
+        if (window.__mermaid) {
+          const uid = 'mmd_' + Math.random().toString(36).slice(2, 9);
+          const { svg } = await window.__mermaid.render(uid, code);
+          const zoom = dagZoomMap[containerId] || 1;
+          container.innerHTML = `<div class="dag-inner origin-top-left transition-transform" style="transform: scale(${zoom})">${svg}</div>`;
+        } else {
+          container.innerHTML = `<pre class="text-xs font-mono text-slate-300 whitespace-pre-wrap">${escapeHtml(code)}</pre>`;
+        }
+      } catch (err) {
+        container.innerHTML = `<div class="text-xs text-rose-400">Failed to load DAG: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function zoomDag(containerId, delta) {
+      dagZoomMap[containerId] = Math.min(2.2, Math.max(0.5, (dagZoomMap[containerId] || 1) + delta));
+      const inner = document.querySelector(`#${containerId} .dag-inner`);
+      if (inner) inner.style.transform = `scale(${dagZoomMap[containerId]})`;
+    }
+
+    function resetDagZoom(containerId) {
+      dagZoomMap[containerId] = 1;
+      const inner = document.querySelector(`#${containerId} .dag-inner`);
+      if (inner) inner.style.transform = 'scale(1)';
+    }
+
+    function toggleFullscreenDag() {
+      const vp = document.getElementById('drawerDagViewport');
+      if (!document.fullscreenElement) vp.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    // ---------- Workflows View ----------
+    async function loadWorkflowsList() {
+      try {
+        const list = await apiFetch('/v1/workflows');
+        workflowsCache = Array.isArray(list) ? list : [];
+        const filterSel = document.getElementById('filterWorkflow');
+        const simSel = document.getElementById('simWorkflow');
+        const modalSel = document.getElementById('modalWorkflow');
+
+        const currentFilter = filterSel.value;
+        filterSel.innerHTML = '<option value="">All Workflows</option>' +
+          workflowsCache.map(w => `<option value="${escapeHtml(w.name)}">${escapeHtml(w.name)} (v${escapeHtml(w.version)})</option>`).join('');
+        filterSel.value = currentFilter;
+
+        const opts = workflowsCache.map(w => `<option value="${escapeHtml(w.name)}">${escapeHtml(w.name)} (v${escapeHtml(w.version)})</option>`).join('');
+        simSel.innerHTML = opts;
+        modalSel.innerHTML = opts;
+      } catch { }
+    }
+
+    async function loadWorkflowsView() {
+      await loadWorkflowsList();
+      const listEl = document.getElementById('workflowsList');
+      if (workflowsCache.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-slate-500">No workflows loaded.</div>';
+        return;
+      }
+      listEl.innerHTML = workflowsCache.map(w => {
+        const initState = w.initial_state || w.initialState || '';
+        return `
+        <button onclick="selectWorkflowCard('${escapeHtml(w.name)}', '${escapeHtml(w.version)}', '${escapeHtml(initState)}')"
+          class="w-full text-left rounded-xl bg-[#0e1526] hover:bg-[#131d33] border border-slate-800/90 p-4 transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold text-white">${escapeHtml(w.name)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-sky-400">v${escapeHtml(w.version)}</span>
+          </div>
+          <div class="text-xs text-slate-400 mt-1.5">Initial: <span class="font-mono text-slate-200">${escapeHtml(initState)}</span> · ${(w.states || []).length} states</div>
+        </button>
+      `;
+      }).join('');
+      const first = workflowsCache[0];
+      selectWorkflowCard(first.name, first.version, first.initial_state || first.initialState || '');
+    }
+
+    function selectWorkflowCard(name, version, initialState) {
+      document.getElementById('wfPreviewTitle').textContent = `${name} (v${version})`;
+      document.getElementById('wfPreviewSubtitle').textContent = `Initial state: ${initialState}`;
+      renderMermaidInto('wfDagViewport', name, initialState, 'RUNNING');
+    }
+
+    // ---------- Modals & Actions ----------
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openNewExecutionModal() {
+      document.getElementById('modalIdemKey').value = crypto.randomUUID();
+      document.getElementById('modalCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8);
+      openModal('newExecModal');
+    }
+
+    function loadSamplePayload(targetId) {
+      document.getElementById(targetId).value = JSON.stringify({
+        account_id: 'acc-' + Math.floor(1000 + Math.random() * 9000),
+        amount: 125.50,
+        pix_key: 'diego@netivot.io'
+      }, null, 2);
+    }
+
+    function validateJsonField(fieldId, errId) {
+      const val = document.getElementById(fieldId).value;
+      const errEl = document.getElementById(errId);
+      try {
+        JSON.parse(val);
+        errEl.classList.add('hidden');
+        return true;
+      } catch (e) {
+        errEl.textContent = 'Invalid JSON: ' + e.message;
+        errEl.classList.remove('hidden');
+        return false;
+      }
+    }
+
+    async function submitStartExecution(prefix) {
+      if (!validateJsonField(prefix + 'Payload', prefix + 'PayloadErr')) return;
+      const wf = document.getElementById(prefix + 'Workflow').value;
+      const idem = document.getElementById(prefix + 'IdemKey').value.trim() || crypto.randomUUID();
+      const corr = document.getElementById(prefix + 'CorrId').value.trim() || ('corr-' + crypto.randomUUID().slice(0, 8));
+      const tenant = document.getElementById(prefix + 'Tenant').value.trim();
+      const body = document.getElementById(prefix + 'Payload').value;
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idem,
+        'X-Correlation-Id': corr
+      };
+      if (tenant) headers['X-Tenant-Id'] = tenant;
+
+      try {
+        const res = await apiFetch('/v1/workflows/' + encodeURIComponent(wf) + '/executions', {
+          method: 'POST',
+          headers,
+          body
+        });
+        if (prefix === 'modal') closeModal('newExecModal');
+        showToast(`Execution started: ${res.status}`, 'success');
+        switchView('executions');
+        await refreshAll();
+        openExecution(res.execution_id || res.executionId);
+      } catch (err) {
+        showToast('Start failed: ' + err.message, 'error');
+      }
+    }
+
+    function openResumeModal(corrId) {
+      document.getElementById('resumeCorrId').value = corrId;
+      openModal('resumeModal');
+    }
+
+    async function submitResume() {
+      if (!validateJsonField('resumeData', 'resumeDataErr')) return;
+      const corrId = document.getElementById('resumeCorrId').value;
+      const event = document.getElementById('resumeEventName').value.trim();
+      const data = JSON.parse(document.getElementById('resumeData').value);
+      try {
+        const res = await apiFetch('/v1/workflows/resume/' + encodeURIComponent(corrId), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': 'resume-' + crypto.randomUUID()
+          },
+          body: JSON.stringify({ event, data })
+        });
+        closeModal('resumeModal');
+        showToast(`Resumed -> ${res.status}`, 'success');
+        await refreshAll();
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
+      } catch (err) {
+        showToast('Resume failed: ' + err.message, 'error');
+      }
+    }
+
+    function openCompensateModal(execId) {
+      pendingActionExecId = execId;
+      document.getElementById('compTargetId').textContent = execId;
+      openModal('compensateModal');
+    }
+
+    async function submitCompensate() {
+      const reason = document.getElementById('compReason').value.trim() || 'Manual compensation';
+      try {
+        const res = await apiFetch(`/v1/admin/executions/${encodeURIComponent(pendingActionExecId)}/compensate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason })
+        });
+        closeModal('compensateModal');
+        showToast(`Compensation result: ${res.status}`, 'success');
+        await refreshAll();
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
+      } catch (err) {
+        showToast('Compensation failed: ' + err.message, 'error');
+      }
+    }
+
+    function openRetryModal(execId) {
+      pendingActionExecId = execId;
+      document.getElementById('retryTargetId').textContent = execId;
+      openModal('retryModal');
+    }
+
+    async function submitRetry() {
+      try {
+        const res = await apiFetch(`/v1/admin/executions/${encodeURIComponent(pendingActionExecId)}/retry`, {
+          method: 'POST'
+        });
+        closeModal('retryModal');
+        showToast(`Retry result: ${res.status}`, 'success');
+        await refreshAll();
+        const resId = res.execution_id || res.executionId;
+        if (currentExecutionId === resId) openExecution(resId);
+      } catch (err) {
+        showToast('Retry failed: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- JWT ----------
+    function updateJwtBadge() {
+      const tok = localStorage.getItem('netivot_jwt');
+      const badge = document.getElementById('jwtStatusBadge');
+      if (tok) {
+        badge.textContent = 'Set';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300';
+      } else {
+        badge.textContent = 'None';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400';
+      }
+    }
+    function openJwtModal() {
+      document.getElementById('jwtInput').value = localStorage.getItem('netivot_jwt') || '';
+      openModal('jwtModal');
+    }
+    function saveJwt() {
+      const val = document.getElementById('jwtInput').value.trim();
+      if (val) localStorage.setItem('netivot_jwt', val);
+      else localStorage.removeItem('netivot_jwt');
+      updateJwtBadge();
+      closeModal('jwtModal');
+      refreshAll(true);
+    }
+    function clearJwt() {
+      localStorage.removeItem('netivot_jwt');
+      document.getElementById('jwtInput').value = '';
+      updateJwtBadge();
+      closeModal('jwtModal');
+      refreshAll(true);
+    }
+
+    // ---------- Auto-Refresh & Live Countdowns ----------
+    function toggleAutoRefresh() {
+      autoRefresh = !autoRefresh;
+      const dot = document.getElementById('autoRefreshDot');
+      dot.className = autoRefresh
+        ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+        : 'w-2 h-2 rounded-full bg-slate-500';
+      if (autoRefresh) startRefreshLoop();
+      else clearInterval(refreshTimer);
+    }
+
+    function startRefreshLoop() {
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        if (autoRefresh && !document.hidden) refreshAll(false);
+      }, 5000);
+    }
+
+    setInterval(() => {
+      document.querySelectorAll('.timeout-chip').forEach(el => {
+        const ts = el.getAttribute('data-timeout');
+        if (!ts) return;
+        const ms = new Date(ts).getTime() - Date.now();
+        if (ms <= 0) {
+          el.textContent = 'EXPIRED';
+          el.className = 'timeout-chip inline-flex items-center px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-mono text-[11px] tabular-nums';
+        } else {
+          const secTotal = Math.floor(ms / 1000);
+          const min = String(Math.floor(secTotal / 60)).padStart(2, '0');
+          const sec = String(secTotal % 60).padStart(2, '0');
+          el.textContent = `${min}:${sec}`;
+        }
+      });
+    }, 1000);
+
+    // ---------- Tenants Management ----------
+    let tenantsCache = [];
+    async function loadTenantsList() {
+      try {
+        const list = await apiFetch('/v1/admin/tenants');
+        tenantsCache = Array.isArray(list) ? list : [];
+        const filterSel = document.getElementById('filterTenant');
+        const simSel = document.getElementById('simTenant');
+        const modalSel = document.getElementById('modalTenant');
+
+        const curFilter = filterSel.value;
+        filterSel.innerHTML = '<option value="">All Tenants</option>' +
+          tenantsCache.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} (${escapeHtml(t.status)})</option>`).join('');
+        filterSel.value = curFilter;
+
+        const activeOpts = tenantsCache
+          .filter(t => t.status === 'ACTIVE')
+          .map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} — ${escapeHtml(t.name)}</option>`)
+          .join('') || '<option value="default">default</option>';
+        simSel.innerHTML = activeOpts;
+        modalSel.innerHTML = activeOpts;
+      } catch { }
+    }
+
+    async function loadTenantsView() {
+      await loadTenantsList();
+      const body = document.getElementById('tenantsBody');
+      if (tenantsCache.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500">No tenants registered.</td></tr>';
+        return;
+      }
+      body.innerHTML = tenantsCache.map(t => {
+        const isActive = t.status === 'ACTIVE';
+        const badge = isActive
+          ? '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ACTIVE</span>'
+          : '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">SUSPENDED</span>';
+        const actionBtn = t.id === 'default'
+          ? '<span class="text-slate-500 text-[11px]">Protected</span>'
+          : `<button onclick="toggleTenantStatus('${escapeHtml(t.id)}', '${escapeHtml(t.status)}')" class="px-2.5 py-1 rounded ${isActive ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'} font-medium">${isActive ? 'Suspend' : 'Activate'}</button>`;
+        return `
+          <tr class="hover:bg-slate-800/40 transition-colors">
+            <td class="py-3 px-4 font-mono text-white font-medium">${escapeHtml(t.id)}</td>
+            <td class="py-3 px-4 text-slate-200">${escapeHtml(t.name)}</td>
+            <td class="py-3 px-4">${badge}</td>
+            <td class="py-3 px-4 text-slate-400 tabular-nums">${escapeHtml((t.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+            <td class="py-3 px-4 text-right">${actionBtn}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function submitCreateTenant() {
+      const id = document.getElementById('newTenantId').value.trim();
+      const name = document.getElementById('newTenantName').value.trim();
+      try {
+        await apiFetch('/v1/admin/tenants', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, name })
+        });
+        closeModal('newTenantModal');
+        document.getElementById('newTenantId').value = '';
+        document.getElementById('newTenantName').value = '';
+        showToast(`Tenant '${id}' registered`, 'success');
+        await loadTenantsView();
+      } catch (err) {
+        showToast('Failed to register tenant: ' + err.message, 'error');
+      }
+    }
+
+    async function toggleTenantStatus(id, currentStatus) {
+      const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      try {
+        await apiFetch(`/v1/admin/tenants/${encodeURIComponent(id)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextStatus })
+        });
+        showToast(`Tenant '${id}' -> ${nextStatus}`, 'success');
+        await loadTenantsView();
+      } catch (err) {
+        showToast('Failed to update tenant status: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- Feature Flags & Canary Rollouts ----------
+    async function loadFlagsAndRolloutsView() {
+      try {
+        const [flags, rollouts] = await Promise.all([
+          apiFetch('/v1/admin/flags'),
+          apiFetch('/v1/admin/rollouts')
+        ]);
+        const fb = document.getElementById('flagsBody');
+        fb.innerHTML = (!flags || flags.length === 0)
+          ? '<tr><td colspan="6" class="py-8 text-center text-slate-500">No feature flags configured.</td></tr>'
+          : flags.map(f => `
+            <tr class="hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-mono text-white font-medium">${escapeHtml(f.key)}</td>
+              <td class="py-3 px-4 font-mono text-sky-300">${escapeHtml(f.tenant_id)}</td>
+              <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${f.enabled ? 'ENABLED' : 'DISABLED'}</span>
+              </td>
+              <td class="py-3 px-4 font-mono text-slate-300">
+                <div>${escapeHtml(JSON.stringify(f.value))}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(f.rollout_percentage ?? 100)}% · ${escapeHtml(f.stickiness_key || 'correlation_id')}${(f.variants && f.variants.length) ? ` · ${f.variants.length} variants` : ''}${(f.rules && f.rules.length) ? ` · ${f.rules.length} rules` : ''}</div>
+              </td>
+              <td class="py-3 px-4 text-slate-400">${escapeHtml(f.description || '—')}</td>
+              <td class="py-3 px-4 text-right space-x-1.5">
+                <button onclick="openEvaluateFlagModal('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300">Evaluate</button>
+                <button onclick='openEditFlagModal(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
+                <button onclick='toggleFlagEnabled(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
+                <button onclick="deleteFlag('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+              </td>
+            </tr>
+          `).join('');
+
+        const rb = document.getElementById('rolloutsBody');
+        rb.innerHTML = (!rollouts || rollouts.length === 0)
+          ? '<tr><td colspan="6" class="py-8 text-center text-slate-500">No canary rollouts configured.</td></tr>'
+          : rollouts.map(r => `
+            <tr class="hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-medium text-white">${escapeHtml(r.workflow_name)}</td>
+              <td class="py-3 px-4 font-mono text-sky-300">${escapeHtml(r.tenant_id)}</td>
+              <td class="py-3 px-4 font-mono text-indigo-300">v${escapeHtml(r.target_version)}</td>
+              <td class="py-3 px-4">
+                <div class="flex items-center gap-2">
+                  <div class="w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-indigo-500" style="width:${Number(r.percentage)}%"></div></div>
+                  <span class="font-mono tabular-nums text-slate-200">${escapeHtml(r.percentage)}%</span>
+                </div>
+              </td>
+              <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${r.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${r.enabled ? 'ACTIVE' : 'PAUSED'}</span>
+              </td>
+              <td class="py-3 px-4 text-right">
+                <button onclick="deleteRollout('${escapeHtml(r.workflow_name)}', '${escapeHtml(r.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+              </td>
+            </tr>
+          `).join('');
+      } catch (err) {
+        showToast('Failed to load flags/rollouts: ' + err.message, 'error');
+      }
+    }
+
+    async function submitUpsertFlag() {
+      const key = document.getElementById('flagKeyInput').value.trim();
+      const tenant_id = document.getElementById('flagTenantInput').value.trim() || '*';
+      const enabled = document.getElementById('flagEnabledInput').checked;
+      const description = document.getElementById('flagDescInput').value.trim();
+      const rollout_percentage = parseInt(document.getElementById('flagRolloutInput').value, 10) || 0;
+      const stickiness_key = document.getElementById('flagStickinessInput').value.trim() || 'correlation_id';
+      const salt = document.getElementById('flagSaltInput').value.trim();
+      let value = true, variants = [], rules = [];
+      try {
+        value = JSON.parse(document.getElementById('flagValueInput').value);
+        variants = JSON.parse(document.getElementById('flagVariantsInput').value || '[]');
+        rules = JSON.parse(document.getElementById('flagRulesInput').value || '[]');
+      } catch (e) { showToast('Invalid JSON: ' + e.message, 'error'); return; }
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(key)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id, enabled, value, description, rollout_percentage, stickiness_key, salt, variants, rules })
+        });
+        closeModal('upsertFlagModal');
+        showToast(`Flag '${key}' saved`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Failed to save flag: ' + err.message, 'error'); }
+    }
+
+    async function toggleFlagEnabled(flag) {
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(flag.key)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenant_id: flag.tenant_id,
+            enabled: !flag.enabled,
+            value: flag.value,
+            description: flag.description || '',
+            rollout_percentage: flag.rollout_percentage ?? 100,
+            stickiness_key: flag.stickiness_key || 'correlation_id',
+            salt: flag.salt || '',
+            variants: flag.variants || [],
+            rules: flag.rules || []
+          })
+        });
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Toggle failed: ' + err.message, 'error'); }
+    }
+
+    let evalTargetFlagKey = '';
+    function openEvaluateFlagModal(key, tenantId) {
+      evalTargetFlagKey = key;
+      document.getElementById('evalFlagTitle').textContent = key;
+      document.getElementById('evalFlagTenant').value = tenantId === '*' ? 'default' : tenantId;
+      document.getElementById('evalFlagCorrId').value = 'sim-' + crypto.randomUUID().slice(0, 8);
+      document.getElementById('evalFlagResult').classList.add('hidden');
+      openModal('evaluateFlagModal');
+    }
+
+    async function submitEvaluateFlag() {
+      if (!validateJsonField('evalFlagPayload', 'evalFlagPayloadErr')) return;
+      const tenant_id = document.getElementById('evalFlagTenant').value.trim() || 'default';
+      const correlation_id = document.getElementById('evalFlagCorrId').value.trim() || ('sim-' + crypto.randomUUID().slice(0, 8));
+      const payload = JSON.parse(document.getElementById('evalFlagPayload').value);
+      try {
+        const res = await apiFetch(`/v1/admin/flags/${encodeURIComponent(evalTargetFlagKey)}/evaluate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id, correlation_id, payload })
+        });
+        const box = document.getElementById('evalFlagResult');
+        box.innerHTML = `
+          <div><span class="text-slate-400">value:</span> <span class="text-emerald-300">${escapeHtml(JSON.stringify(res.value))}</span></div>
+          <div><span class="text-slate-400">variant:</span> <span class="text-sky-300">${escapeHtml(res.variant ?? '—')}</span></div>
+          <div><span class="text-slate-400">bucket:</span> <span class="text-amber-300">${escapeHtml(res.bucket ?? '—')}</span></div>
+          <div><span class="text-slate-400">reason:</span> <span class="text-indigo-300">${escapeHtml(res.reason)}</span></div>
+        `;
+        box.classList.remove('hidden');
+      } catch (err) { showToast('Evaluate failed: ' + err.message, 'error'); }
+    }
+
+    function openEditFlagModal(flag) {
+      document.getElementById('flagKeyInput').value = flag.key || '';
+      document.getElementById('flagTenantInput').value = flag.tenant_id || '*';
+      document.getElementById('flagEnabledInput').checked = !!flag.enabled;
+      document.getElementById('flagValueInput').value = JSON.stringify(flag.value ?? true);
+      document.getElementById('flagDescInput').value = flag.description || '';
+      document.getElementById('flagRolloutInput').value = flag.rollout_percentage ?? 100;
+      document.getElementById('flagStickinessInput').value = flag.stickiness_key || 'correlation_id';
+      document.getElementById('flagSaltInput').value = flag.salt || '';
+      document.getElementById('flagVariantsInput').value = JSON.stringify(flag.variants || []);
+      document.getElementById('flagRulesInput').value = JSON.stringify(flag.rules || []);
+      openModal('upsertFlagModal');
+    }
+
+    async function deleteFlag(key, tenantId) {
+      try {
+        await apiFetch(`/v1/admin/flags/${encodeURIComponent(key)}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' });
+        showToast(`Deleted flag '${key}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
+    }
+
+    async function submitUpsertRollout() {
+      const wf = document.getElementById('rolloutWfInput').value.trim();
+      const tenant_id = document.getElementById('rolloutTenantInput').value.trim() || '*';
+      const target_version = document.getElementById('rolloutVerInput').value.trim();
+      const percentage = parseInt(document.getElementById('rolloutPctInput').value, 10) || 0;
+      const enabled = document.getElementById('rolloutEnabledInput').checked;
+      try {
+        await apiFetch(`/v1/admin/rollouts/${encodeURIComponent(wf)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenant_id, target_version, percentage, enabled })
+        });
+        closeModal('upsertRolloutModal');
+        showToast(`Canary rollout saved for '${wf}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Failed to save rollout: ' + err.message, 'error'); }
+    }
+
+    async function deleteRollout(wf, tenantId) {
+      try {
+        await apiFetch(`/v1/admin/rollouts/${encodeURIComponent(wf)}?tenant=${encodeURIComponent(tenantId)}`, { method: 'DELETE' });
+        showToast(`Deleted rollout for '${wf}'`, 'success');
+        loadFlagsAndRolloutsView();
+      } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
+    }
+
+    // ---------- Boot ----------
+    document.getElementById('quickSearch').addEventListener('input', (e) => {
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !e.target.value);
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => applyFilters(), 300);
+    });
+
+    document.getElementById('simIdemKey').value = crypto.randomUUID();
+    document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8);
+    updateJwtBadge();
+    loadWorkflowsList();
+    loadTenantsList();
+    refreshAll(true);
+    startRefreshLoop();
+  </script>
+</body>
+
+</html>

@@ -1,9 +1,9 @@
-rootProject.name = "ktor-sec"
+rootProject.name = "netivot"
 
 include(
-    "ktor-sec-contracts",
-    "ktor-sec-sdk",
-    "ktor-sec-core",
-    "ktor-sec-cli",
-    "ktor-sec-server"
+    "netivot-contracts",
+    "netivot-sdk",
+    "netivot-core",
+    "netivot-cli",
+    "netivot-server"
 )
