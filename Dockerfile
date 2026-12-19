@@ -11,7 +11,7 @@ COPY netivot-core/src netivot-core/src
 COPY netivot-server/src netivot-server/src
 RUN gradle :netivot-server:installDist --no-daemon
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN addgroup -S -g 1000 sec && adduser -S -u 1000 -G sec sec
 COPY --from=builder --chown=sec:sec /app/netivot-server/build/install/netivot-server ./
