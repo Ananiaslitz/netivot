@@ -1,7 +1,7 @@
 {
-  "name": "@ktor-sec/sdk",
+  "name": "@netivot/sdk",
   "version": "1.0.0",
-  "description": "Official zero-dependency TypeScript/Node.js SDK for ktor-sec Saga Execution Coordinator",
+  "description": "Official zero-dependency TypeScript/Node.js SDK for Netivot Saga Execution Coordinator",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

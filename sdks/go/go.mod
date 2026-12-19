@@ -1,3 +1,3 @@
-module github.com/diegoananias/ktor-sec-go
+module github.com/diegoananias/netivot-go
 
 go 1.23

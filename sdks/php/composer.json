@@ -1,6 +1,6 @@
 {
-  "name": "ktor-sec/sdk",
-  "description": "Official zero-dependency PHP 8.2+ SDK for ktor-sec Saga Execution Coordinator",
+  "name": "netivot/sdk",
+  "description": "Official zero-dependency PHP 8.2+ SDK for Netivot Saga Execution Coordinator",
   "type": "library",
   "license": "Apache-2.0",
   "require": {
@@ -10,10 +10,10 @@
   },
   "autoload": {
     "psr-4": {
-      "KtorSec\\Sdk\\": "src/"
+      "Netivot\\Sdk\\": "src/"
     }
   },
   "scripts": {
-    "test": "php -d zend.assertions=1 -d assert.exception=1 tests/KtorSecClientTest.php"
+    "test": "php -d zend.assertions=1 -d assert.exception=1 tests/NetivotClientTest.php"
   }
 }

@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk;
+namespace Netivot\Sdk;
 
 use InvalidArgumentException;
-use KtorSec\Sdk\Enum\TenantStatus;
-use KtorSec\Sdk\Exception\KtorSecException;
-use KtorSec\Sdk\Model\ExecutionDetails;
-use KtorSec\Sdk\Model\ExecutionSnapshot;
-use KtorSec\Sdk\Model\Tenant;
-use KtorSec\Sdk\Model\WorkflowSummary;
-use KtorSec\Sdk\Transport\CurlTransport;
-use KtorSec\Sdk\Transport\HttpTransportInterface;
+use Netivot\Sdk\Enum\TenantStatus;
+use Netivot\Sdk\Exception\NetivotException;
+use Netivot\Sdk\Model\ExecutionDetails;
+use Netivot\Sdk\Model\ExecutionSnapshot;
+use Netivot\Sdk\Model\Tenant;
+use Netivot\Sdk\Model\WorkflowSummary;
+use Netivot\Sdk\Transport\CurlTransport;
+use Netivot\Sdk\Transport\HttpTransportInterface;
 
-final class KtorSecClient
+final class NetivotClient
 {
     private readonly string $baseUrl;
     private readonly string $tenantId;
@@ -127,7 +127,7 @@ final class KtorSecClient
             }
             $remainingUs = (int) (($deadline - microtime(true)) * 1_000_000);
             if ($remainingUs <= 0) {
-                throw new KtorSecException(408, 'POLL_TIMEOUT', "Execution '{$executionId}' did not complete within {$timeoutSeconds}s");
+                throw new NetivotException(408, 'POLL_TIMEOUT', "Execution '{$executionId}' did not complete within {$timeoutSeconds}s");
             }
             $jitterUs = random_int(0, max(1, intdiv($intervalUs, 2)));
             usleep(min($remainingUs, $intervalUs + $jitterUs));
@@ -243,21 +243,21 @@ final class KtorSecClient
                     $decoded = json_decode($rawBody, true);
                     $code = is_array($decoded) && isset($decoded['error']) ? (string) $decoded['error'] : "HTTP_{$statusCode}";
                     $msg = is_array($decoded) && isset($decoded['message']) ? (string) $decoded['message'] : $rawBody;
-                    $err = new KtorSecException($statusCode, $code, $msg);
+                    $err = new NetivotException($statusCode, $code, $msg);
                     if ($attempt >= $maxAttempts || !$err->isRetryable()) {
                         throw $err;
                     }
                 } else {
                     if ($rawBody === '') {
-                        throw new KtorSecException($statusCode, 'EMPTY_RESPONSE', 'Expected JSON response body');
+                        throw new NetivotException($statusCode, 'EMPTY_RESPONSE', 'Expected JSON response body');
                     }
                     $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
                     if (!is_array($decoded)) {
-                        throw new KtorSecException($statusCode, 'INVALID_PAYLOAD', 'Expected JSON object/array');
+                        throw new NetivotException($statusCode, 'INVALID_PAYLOAD', 'Expected JSON object/array');
                     }
                     return $decoded;
                 }
-            } catch (KtorSecException $err) {
+            } catch (NetivotException $err) {
                 $isNetwork = $err->statusCode === 0;
                 if ($attempt >= $maxAttempts || (!$isNetwork && !$err->isRetryable())) {
                     throw $err;

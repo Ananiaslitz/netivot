@@ -3,11 +3,11 @@ package com.sec.sdk.java;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sec.sdk.java.KtorSecModels.ExecutionDetails;
-import com.sec.sdk.java.KtorSecModels.ExecutionSnapshot;
-import com.sec.sdk.java.KtorSecModels.RetryPolicy;
-import com.sec.sdk.java.KtorSecModels.Tenant;
-import com.sec.sdk.java.KtorSecModels.WorkflowSummary;
+import com.sec.sdk.java.NetivotModels.ExecutionDetails;
+import com.sec.sdk.java.NetivotModels.ExecutionSnapshot;
+import com.sec.sdk.java.NetivotModels.RetryPolicy;
+import com.sec.sdk.java.NetivotModels.Tenant;
+import com.sec.sdk.java.NetivotModels.WorkflowSummary;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -25,9 +25,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Production-grade Java 21 Client SDK for ktor-sec.
+ * Production-grade Java 21 Client SDK for Netivot.
  */
-public class KtorSecJavaClient implements AutoCloseable {
+public class NetivotJavaClient implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final HttpClient SHARED_CLIENT = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))
@@ -41,15 +41,15 @@ public class KtorSecJavaClient implements AutoCloseable {
     private final boolean ownsHttpClient;
     private final RetryPolicy retryPolicy;
 
-    public KtorSecJavaClient(String baseUrl) {
+    public NetivotJavaClient(String baseUrl) {
         this(baseUrl, "default", null, Duration.ofSeconds(15), SHARED_CLIENT, false, RetryPolicy.NONE);
     }
 
-    public KtorSecJavaClient(String baseUrl, String tenantId, String bearerToken) {
+    public NetivotJavaClient(String baseUrl, String tenantId, String bearerToken) {
         this(baseUrl, tenantId, bearerToken, Duration.ofSeconds(15), SHARED_CLIENT, false, RetryPolicy.NONE);
     }
 
-    public KtorSecJavaClient(
+    public NetivotJavaClient(
         String baseUrl,
         String tenantId,
         String bearerToken,
@@ -68,7 +68,7 @@ public class KtorSecJavaClient implements AutoCloseable {
         );
     }
 
-    private KtorSecJavaClient(
+    private NetivotJavaClient(
         String baseUrl,
         String tenantId,
         String bearerToken,
@@ -168,7 +168,7 @@ public class KtorSecJavaClient implements AutoCloseable {
             }
             long remainingMs = (deadlineNanos - System.nanoTime()) / 1_000_000L;
             if (remainingMs <= 0) {
-                throw new KtorSecException(408, "POLL_TIMEOUT",
+                throw new NetivotException(408, "POLL_TIMEOUT",
                     "Execution '" + executionId + "' did not complete within " + maxWait);
             }
             long jitter = ThreadLocalRandom.current().nextLong(Math.max(1L, intervalMs / 2));
@@ -224,10 +224,10 @@ public class KtorSecJavaClient implements AutoCloseable {
             attempt++;
             try {
                 return sendOnce(method, path, body, extraHeaders, typeRef);
-            } catch (KtorSecException ex) {
+            } catch (NetivotException ex) {
                 if (attempt >= retryPolicy.maxAttempts() || !ex.isRetryable()) throw ex;
             } catch (TransientTransportException ex) {
-                if (attempt >= retryPolicy.maxAttempts()) throw new KtorSecException(0, "NETWORK_ERROR", ex.getMessage());
+                if (attempt >= retryPolicy.maxAttempts()) throw new NetivotException(0, "NETWORK_ERROR", ex.getMessage());
             }
             long exp = Math.min(retryPolicy.maxDelayMs(), retryPolicy.baseDelayMs() << Math.min(attempt - 1, 10));
             long sleep = exp > 0 ? ThreadLocalRandom.current().nextLong(exp + 1) : 0L;
@@ -264,17 +264,17 @@ public class KtorSecJavaClient implements AutoCloseable {
                 throw parseApiException(response.statusCode(), response.body());
             }
             return MAPPER.readValue(response.body(), typeRef);
-        } catch (KtorSecException ex) {
+        } catch (NetivotException ex) {
             throw ex;
         } catch (IOException ex) {
             throw new TransientTransportException(ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw new KtorSecException(0, "INTERRUPTED", "HTTP request interrupted");
+            throw new NetivotException(0, "INTERRUPTED", "HTTP request interrupted");
         }
     }
 
-    private static KtorSecException parseApiException(int statusCode, String body) {
+    private static NetivotException parseApiException(int statusCode, String body) {
         String code = "HTTP_" + statusCode;
         String message = body != null ? body : "";
         try {
@@ -285,7 +285,7 @@ public class KtorSecJavaClient implements AutoCloseable {
             }
         } catch (Exception ignored) {
         }
-        return new KtorSecException(statusCode, code, message);
+        return new NetivotException(statusCode, code, message);
     }
 
     private static String encodePath(String value) {
@@ -308,7 +308,7 @@ public class KtorSecJavaClient implements AutoCloseable {
             Thread.sleep(ms);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new KtorSecException(0, "INTERRUPTED", "Retry sleep interrupted");
+            throw new NetivotException(0, "INTERRUPTED", "Retry sleep interrupted");
         }
     }
 

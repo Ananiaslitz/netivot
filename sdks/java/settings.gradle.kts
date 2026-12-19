@@ -1,1 +1,1 @@
-rootProject.name = "ktor-sec-java-sdk"
+rootProject.name = "netivot-java-sdk"

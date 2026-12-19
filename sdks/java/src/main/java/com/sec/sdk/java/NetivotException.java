@@ -1,10 +1,10 @@
 package com.sec.sdk.java;
 
-public class KtorSecException extends RuntimeException {
+public class NetivotException extends RuntimeException {
     private final int statusCode;
     private final String errorCode;
 
-    public KtorSecException(int statusCode, String errorCode, String message) {
+    public NetivotException(int statusCode, String errorCode, String message) {
         super("[" + statusCode + "] " + errorCode + ": " + message);
         this.statusCode = statusCode;
         this.errorCode = errorCode;

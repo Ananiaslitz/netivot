@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Exception;
+namespace Netivot\Sdk\Exception;
 
 use RuntimeException;
 
-final class KtorSecException extends RuntimeException
+final class NetivotException extends RuntimeException
 {
     public function __construct(
         public readonly int $statusCode,

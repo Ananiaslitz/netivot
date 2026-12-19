@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function (string $class): void {
-    $prefix = 'KtorSec\\Sdk\\';
+    $prefix = 'Netivot\\Sdk\\';
     if (!str_starts_with($class, $prefix)) {
         return;
     }
@@ -14,14 +14,14 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-use KtorSec\Sdk\Enum\ExecutionStatus;
-use KtorSec\Sdk\Enum\TenantStatus;
-use KtorSec\Sdk\Exception\KtorSecException;
-use KtorSec\Sdk\KtorSecClient;
-use KtorSec\Sdk\Model\ExecutionDetails;
-use KtorSec\Sdk\Model\ExecutionSnapshot;
-use KtorSec\Sdk\Model\Tenant;
-use KtorSec\Sdk\Transport\HttpTransportInterface;
+use Netivot\Sdk\Enum\ExecutionStatus;
+use Netivot\Sdk\Enum\TenantStatus;
+use Netivot\Sdk\Exception\NetivotException;
+use Netivot\Sdk\NetivotClient;
+use Netivot\Sdk\Model\ExecutionDetails;
+use Netivot\Sdk\Model\ExecutionSnapshot;
+use Netivot\Sdk\Model\Tenant;
+use Netivot\Sdk\Transport\HttpTransportInterface;
 
 $mockTransport = new class implements HttpTransportInterface {
     /** @var list<array{method: string, url: string, headers: array<string, string>, body: ?string}> */
@@ -113,8 +113,8 @@ $mockTransport = new class implements HttpTransportInterface {
     }
 };
 
-$client = new KtorSecClient(
-    baseUrl: 'http://ktor-sec.local:8080',
+$client = new NetivotClient(
+    baseUrl: 'http://netivot.local:8080',
     tenantId: 'bank-a',
     bearerToken: 'jwt-php',
     maxAttempts: 3,
@@ -148,9 +148,9 @@ assert($tenant->status === TenantStatus::SUSPENDED);
 $caught = false;
 try {
     $client->createTenant('bank-b', 'Bank B');
-} catch (KtorSecException $e) {
+} catch (NetivotException $e) {
     $caught = $e->statusCode === 403 && $e->errorCode === 'TENANT_SUSPENDED' && !$e->isRetryable();
 }
-assert($caught, 'Expected non-retryable KtorSecException 403 TENANT_SUSPENDED');
+assert($caught, 'Expected non-retryable NetivotException 403 TENANT_SUSPENDED');
 
 echo "PHP 8.2+ Hardened Typed SDK tests PASSED\n";

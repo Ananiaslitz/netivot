@@ -1,7 +1,7 @@
 import {
   ExecutionDetails,
   ExecutionSnapshot,
-  KtorSecClientOptions,
+  NetivotClientOptions,
   RequestOptions,
   ResumeExecutionOptions,
   RetryPolicy,
@@ -12,14 +12,14 @@ import {
   WorkflowSummary,
 } from "./models.js";
 
-export class KtorSecApiError extends Error {
+export class NetivotApiError extends Error {
   constructor(
     public readonly statusCode: number,
     public readonly errorCode: string,
     message: string
   ) {
     super(`[${statusCode}] ${errorCode}: ${message}`);
-    this.name = "KtorSecApiError";
+    this.name = "NetivotApiError";
   }
 
   isConflict(): boolean {
@@ -37,7 +37,7 @@ export class KtorSecApiError extends Error {
   }
 }
 
-export class KtorSecClient {
+export class NetivotClient {
   private readonly baseUrl: string;
   private readonly tenantId: string;
   private readonly bearerToken?: string;
@@ -45,7 +45,7 @@ export class KtorSecClient {
   private readonly retryPolicy: Required<RetryPolicy>;
   private readonly fetchFn: typeof fetch;
 
-  constructor(options: KtorSecClientOptions) {
+  constructor(options: NetivotClientOptions) {
     this.baseUrl = requireNonBlank(options.baseUrl, "baseUrl").replace(/\/+$/, "");
     this.tenantId = nonBlankOrDefault(options.tenantId, "default");
     this.bearerToken = options.bearerToken;
@@ -136,7 +136,7 @@ export class KtorSecClient {
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
-        throw new KtorSecApiError(
+        throw new NetivotApiError(
           408,
           "POLL_TIMEOUT",
           `Execution '${executionId}' did not complete within ${timeoutMs}ms`
@@ -249,18 +249,18 @@ export class KtorSecClient {
           } catch {
             // non-JSON error body
           }
-          const err = new KtorSecApiError(resp.status, code, msg);
+          const err = new NetivotApiError(resp.status, code, msg);
           if (attempt >= this.retryPolicy.maxAttempts || !err.isRetryable()) {
             throw err;
           }
         } else {
           if (!text) {
-            throw new KtorSecApiError(resp.status, "EMPTY_RESPONSE", "Expected JSON response body");
+            throw new NetivotApiError(resp.status, "EMPTY_RESPONSE", "Expected JSON response body");
           }
           return JSON.parse(text) as T;
         }
       } catch (err) {
-        if (err instanceof KtorSecApiError) {
+        if (err instanceof NetivotApiError) {
           if (attempt >= this.retryPolicy.maxAttempts || !err.isRetryable()) throw err;
         } else if (callerSignal?.aborted || attempt >= this.retryPolicy.maxAttempts) {
           throw err;

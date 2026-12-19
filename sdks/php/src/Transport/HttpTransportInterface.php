@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Transport;
+namespace Netivot\Sdk\Transport;
 
 interface HttpTransportInterface
 {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Enum;
+namespace Netivot\Sdk\Enum;
 
 enum ExecutionStatus: string
 {

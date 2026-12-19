@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { KtorSecApiError, KtorSecClient } from "../src/index.js";
+import { NetivotApiError, NetivotClient } from "../src/index.js";
 
-describe("KtorSecClient (TypeScript SDK)", () => {
+describe("NetivotClient (TypeScript SDK)", () => {
   it("retries 503 with same Idempotency-Key, propagates traceparent, and throws typed errors", async () => {
     const seenKeys: string[] = [];
     let attempts = 0;
@@ -54,7 +54,7 @@ describe("KtorSecClient (TypeScript SDK)", () => {
 
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const addr = server.address() as { port: number };
-    const client = new KtorSecClient({
+    const client = new NetivotClient({
       baseUrl: `http://127.0.0.1:${addr.port}`,
       tenantId: "bank-a",
       bearerToken: "jwt-ts",
@@ -79,7 +79,7 @@ describe("KtorSecClient (TypeScript SDK)", () => {
       await assert.rejects(
         () => client.createTenant("bank-a", "Bank A"),
         (err: unknown) =>
-          err instanceof KtorSecApiError &&
+          err instanceof NetivotApiError &&
           err.statusCode === 409 &&
           err.errorCode === "TENANT_ALREADY_EXISTS" &&
           err.isConflict() &&

@@ -1,4 +1,4 @@
-package ktorsec
+package netivot
 
 type ExecutionStatus string
 

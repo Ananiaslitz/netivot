@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Model;
+namespace Netivot\Sdk\Model;
 
-use KtorSec\Sdk\Enum\TenantStatus;
-use KtorSec\Sdk\Exception\KtorSecException;
+use Netivot\Sdk\Enum\TenantStatus;
+use Netivot\Sdk\Exception\NetivotException;
 
 final readonly class Tenant
 {
@@ -29,7 +29,7 @@ final readonly class Tenant
     {
         $rawStatus = (string) ($data['status'] ?? '');
         $status = TenantStatus::tryFrom($rawStatus)
-            ?? throw new KtorSecException(500, 'INVALID_PAYLOAD', "Unknown tenant status '{$rawStatus}'");
+            ?? throw new NetivotException(500, 'INVALID_PAYLOAD', "Unknown tenant status '{$rawStatus}'");
 
         return new self(
             id: (string) ($data['id'] ?? ''),

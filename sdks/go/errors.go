@@ -1,8 +1,8 @@
-package ktorsec
+package netivot
 
 import "fmt"
 
-// APIError represents an HTTP error returned by the ktor-sec server.
+// APIError represents an HTTP error returned by the Netivot server.
 type APIError struct {
 	StatusCode int    `json:"-"`
 	Code       string `json:"error"`
@@ -10,7 +10,7 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("ktor-sec: [%d] %s: %s", e.StatusCode, e.Code, e.Message)
+	return fmt.Sprintf("netivot: [%d] %s: %s", e.StatusCode, e.Code, e.Message)
 }
 
 func (e *APIError) IsConflict() bool {

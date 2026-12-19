@@ -5,8 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
 
-public final class KtorSecModels {
-    private KtorSecModels() {}
+public final class NetivotModels {
+    private NetivotModels() {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ExecutionSnapshot(

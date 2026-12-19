@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Transport;
+namespace Netivot\Sdk\Transport;
 
 use CurlHandle;
-use KtorSec\Sdk\Exception\KtorSecException;
+use Netivot\Sdk\Exception\NetivotException;
 
 final class CurlTransport implements HttpTransportInterface
 {
@@ -30,7 +30,7 @@ final class CurlTransport implements HttpTransportInterface
         if ($this->handle === null) {
             $ch = curl_init();
             if ($ch === false) {
-                throw new KtorSecException(0, 'CURL_INIT_FAILED', 'Failed to initialize cURL');
+                throw new NetivotException(0, 'CURL_INIT_FAILED', 'Failed to initialize cURL');
             }
             $this->handle = $ch;
         } else {
@@ -58,7 +58,7 @@ final class CurlTransport implements HttpTransportInterface
         $rawBody = curl_exec($this->handle);
         if ($rawBody === false) {
             $err = curl_error($this->handle);
-            throw new KtorSecException(0, 'NETWORK_ERROR', $err);
+            throw new NetivotException(0, 'NETWORK_ERROR', $err);
         }
 
         $statusCode = (int) curl_getinfo($this->handle, CURLINFO_HTTP_CODE);

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Model;
+namespace Netivot\Sdk\Model;
 
-use KtorSec\Sdk\Enum\ExecutionStatus;
-use KtorSec\Sdk\Exception\KtorSecException;
+use Netivot\Sdk\Enum\ExecutionStatus;
+use Netivot\Sdk\Exception\NetivotException;
 
 final readonly class ExecutionSnapshot
 {
@@ -37,7 +37,7 @@ final readonly class ExecutionSnapshot
     {
         $rawStatus = (string) ($data['status'] ?? '');
         $status = ExecutionStatus::tryFrom($rawStatus)
-            ?? throw new KtorSecException(500, 'INVALID_PAYLOAD', "Unknown execution status '{$rawStatus}'");
+            ?? throw new NetivotException(500, 'INVALID_PAYLOAD', "Unknown execution status '{$rawStatus}'");
 
         return new self(
             executionId: (string) ($data['execution_id'] ?? ''),

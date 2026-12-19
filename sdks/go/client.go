@@ -1,4 +1,4 @@
-package ktorsec
+package netivot
 
 import (
 	"bytes"
@@ -90,7 +90,7 @@ func NewClient(baseURL string, opts ...Option) *Client {
 
 func (c *Client) StartExecution(ctx context.Context, workflowName string, payload any, opts *StartOptions) (*ExecutionSnapshot, error) {
 	if strings.TrimSpace(workflowName) == "" {
-		return nil, fmt.Errorf("ktor-sec: workflowName must not be blank")
+		return nil, fmt.Errorf("netivot: workflowName must not be blank")
 	}
 	idem, err := newUUID()
 	if err != nil {
@@ -139,10 +139,10 @@ func (c *Client) StartExecution(ctx context.Context, workflowName string, payloa
 
 func (c *Client) ResumeExecution(ctx context.Context, correlationID, event string, data map[string]any, opts *ResumeOptions) (*ExecutionSnapshot, error) {
 	if strings.TrimSpace(correlationID) == "" {
-		return nil, fmt.Errorf("ktor-sec: correlationID must not be blank")
+		return nil, fmt.Errorf("netivot: correlationID must not be blank")
 	}
 	if strings.TrimSpace(event) == "" {
-		return nil, fmt.Errorf("ktor-sec: event must not be blank")
+		return nil, fmt.Errorf("netivot: event must not be blank")
 	}
 	idem, err := newUUID()
 	if err != nil {
@@ -186,7 +186,7 @@ func (c *Client) ResumeExecution(ctx context.Context, correlationID, event strin
 
 func (c *Client) GetExecution(ctx context.Context, executionID string, opts *RequestOptions) (*ExecutionDetails, error) {
 	if strings.TrimSpace(executionID) == "" {
-		return nil, fmt.Errorf("ktor-sec: executionID must not be blank")
+		return nil, fmt.Errorf("netivot: executionID must not be blank")
 	}
 	tenant := c.tenantID
 	headers := map[string]string{"X-Tenant-Id": tenant}
@@ -246,7 +246,7 @@ func (c *Client) ListWorkflows(ctx context.Context) ([]WorkflowSummary, error) {
 
 func (c *Client) ForceCompensate(ctx context.Context, executionID, reason string) (*ExecutionSnapshot, error) {
 	if strings.TrimSpace(executionID) == "" {
-		return nil, fmt.Errorf("ktor-sec: executionID must not be blank")
+		return nil, fmt.Errorf("netivot: executionID must not be blank")
 	}
 	idem, err := newUUID()
 	if err != nil {
@@ -262,7 +262,7 @@ func (c *Client) ForceCompensate(ctx context.Context, executionID, reason string
 
 func (c *Client) RetryExecution(ctx context.Context, executionID string) (*ExecutionSnapshot, error) {
 	if strings.TrimSpace(executionID) == "" {
-		return nil, fmt.Errorf("ktor-sec: executionID must not be blank")
+		return nil, fmt.Errorf("netivot: executionID must not be blank")
 	}
 	idem, err := newUUID()
 	if err != nil {
@@ -278,7 +278,7 @@ func (c *Client) RetryExecution(ctx context.Context, executionID string) (*Execu
 
 func (c *Client) CreateTenant(ctx context.Context, id, name string, metadata map[string]any) (*Tenant, error) {
 	if strings.TrimSpace(id) == "" || strings.TrimSpace(name) == "" {
-		return nil, fmt.Errorf("ktor-sec: id and name must not be blank")
+		return nil, fmt.Errorf("netivot: id and name must not be blank")
 	}
 	if metadata == nil {
 		metadata = map[string]any{}
@@ -301,7 +301,7 @@ func (c *Client) ListTenants(ctx context.Context) ([]Tenant, error) {
 
 func (c *Client) UpdateTenantStatus(ctx context.Context, tenantID string, status TenantStatus) (*Tenant, error) {
 	if strings.TrimSpace(tenantID) == "" {
-		return nil, fmt.Errorf("ktor-sec: tenantID must not be blank")
+		return nil, fmt.Errorf("netivot: tenantID must not be blank")
 	}
 	var out Tenant
 	path := "/v1/admin/tenants/" + url.PathEscape(tenantID) + "/status"
@@ -321,7 +321,7 @@ func (c *Client) doJSONWithRetry(ctx context.Context, method, path string, body 
 		var err error
 		rawBody, err = json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("ktor-sec: marshal request: %w", err)
+			return fmt.Errorf("netivot: marshal request: %w", err)
 		}
 	}
 
@@ -363,7 +363,7 @@ func (c *Client) doJSONWithRetry(ctx context.Context, method, path string, body 
 
 func (c *Client) doJSONOnce(ctx context.Context, method, path string, rawBody []byte, headers map[string]string, out any) error {
 	if c.baseURL == "" {
-		return fmt.Errorf("ktor-sec: baseURL must not be blank")
+		return fmt.Errorf("netivot: baseURL must not be blank")
 	}
 	var reader io.Reader
 	if rawBody != nil {
@@ -372,7 +372,7 @@ func (c *Client) doJSONOnce(ctx context.Context, method, path string, rawBody []
 
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
 	if err != nil {
-		return fmt.Errorf("ktor-sec: build request: %w", err)
+		return fmt.Errorf("netivot: build request: %w", err)
 	}
 	if rawBody != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -386,17 +386,17 @@ func (c *Client) doJSONOnce(ctx context.Context, method, path string, rawBody []
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("ktor-sec: http call: %w", err)
+		return fmt.Errorf("netivot: http call: %w", err)
 	}
 	defer resp.Body.Close()
 
 	limited := io.LimitReader(resp.Body, c.maxResponseBytes+1)
 	respBytes, err := io.ReadAll(limited)
 	if err != nil {
-		return fmt.Errorf("ktor-sec: read response: %w", err)
+		return fmt.Errorf("netivot: read response: %w", err)
 	}
 	if int64(len(respBytes)) > c.maxResponseBytes {
-		return fmt.Errorf("ktor-sec: response body exceeds max limit (%d bytes)", c.maxResponseBytes)
+		return fmt.Errorf("netivot: response body exceeds max limit (%d bytes)", c.maxResponseBytes)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -407,7 +407,7 @@ func (c *Client) doJSONOnce(ctx context.Context, method, path string, rawBody []
 
 	if out != nil && len(respBytes) > 0 {
 		if err := json.Unmarshal(respBytes, out); err != nil {
-			return fmt.Errorf("ktor-sec: decode response: %w", err)
+			return fmt.Errorf("netivot: decode response: %w", err)
 		}
 	}
 	return nil
@@ -416,7 +416,7 @@ func (c *Client) doJSONOnce(ctx context.Context, method, path string, rawBody []
 func newUUID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("ktor-sec: csprng failure generating uuid: %w", err)
+		return "", fmt.Errorf("netivot: csprng failure generating uuid: %w", err)
 	}
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80

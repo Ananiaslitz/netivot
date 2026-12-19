@@ -1,7 +1,7 @@
 package com.sec.sdk.java;
 
-import com.sec.sdk.java.KtorSecModels.ExecutionSnapshot;
-import com.sec.sdk.java.KtorSecModels.RetryPolicy;
+import com.sec.sdk.java.NetivotModels.ExecutionSnapshot;
+import com.sec.sdk.java.NetivotModels.RetryPolicy;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import java.io.OutputStream;
@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
-class KtorSecJavaClientTest {
+class NetivotJavaClientTest {
 
     @Test
     void startResumeAndRetryReuseIdempotencyKeyAndParseErrors() throws Exception {
@@ -50,7 +50,7 @@ class KtorSecJavaClientTest {
         });
         server.start();
 
-        try (KtorSecJavaClient client = new KtorSecJavaClient(
+        try (NetivotJavaClient client = new NetivotJavaClient(
             "http://127.0.0.1:" + server.getAddress().getPort(),
             "bank-a",
             "jwt-java",
@@ -63,7 +63,7 @@ class KtorSecJavaClientTest {
             assertEquals(2, seenIdemKeys.size());
             assertEquals(seenIdemKeys.get(0), seenIdemKeys.get(1));
 
-            KtorSecException ex = assertThrows(KtorSecException.class,
+            NetivotException ex = assertThrows(NetivotException.class,
                 () -> client.createTenant("bank-a", "Bank A", Map.of()));
             assertEquals(409, ex.getStatusCode());
             assertEquals("TENANT_ALREADY_EXISTS", ex.getErrorCode());

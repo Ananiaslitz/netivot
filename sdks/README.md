@@ -1,6 +1,6 @@
-# ktor-sec Multi-Language SDKs
+# Netivot Multi-Language SDKs
 
-Official client SDKs for **ktor-sec** across **Kotlin**, **Java 21**, **Go**, **TypeScript / Node.js**, and **PHP**.
+Official client SDKs for **Netivot** across **Kotlin**, **Java 21**, **Go**, **TypeScript / Node.js**, and **PHP**.
 
 All SDKs share consistent guarantees:
 - Automatic `Idempotency-Key` & `X-Correlation-Id` UUIDv4 generation when omitted
@@ -10,8 +10,8 @@ All SDKs share consistent guarantees:
 
 | Language | Location | Runtime / Dependencies | Test Command (Docker) |
 |---|---|---|---|
-| **Kotlin** | [ktor-sec-sdk](../ktor-sec-sdk) | JVM 21 / Ktor CIO | `gradle :ktor-sec-sdk:test` |
+| **Kotlin** | [netivot-sdk](../netivot-sdk) | JVM 21 / Ktor CIO | `gradle :netivot-sdk:test` |
 | **Java 21** | [sdks/java](java) | JDK 21 `java.net.http.HttpClient` + `jackson-databind` | `gradle test` |
 | **Go** | [sdks/go](go) | Go 1.23+ stdlib `net/http` (zero deps) | `go test -v ./...` |
 | **TypeScript / Node.js** | [sdks/typescript](typescript) | Node 20+ native `fetch` (zero runtime deps) | `npm ci && npm test` |
-| **PHP** | [sdks/php](php) | PHP 8.2+ `ext-curl` + `ext-json` (zero deps) | `php -d zend.assertions=1 -d assert.exception=1 tests/KtorSecClientTest.php` |
+| **PHP** | [sdks/php](php) | PHP 8.2+ `ext-curl` + `ext-json` (zero deps) | `php -d zend.assertions=1 -d assert.exception=1 tests/NetivotClientTest.php` |

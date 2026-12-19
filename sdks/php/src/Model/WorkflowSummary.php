@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KtorSec\Sdk\Model;
+namespace Netivot\Sdk\Model;
 
 final readonly class WorkflowSummary
 {
