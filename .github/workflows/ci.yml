@@ -28,6 +28,9 @@ jobs:
         run: gradle validateWorkflows --no-daemon
 
       - name: Run all module unit & Testcontainers E2E tests
+        env:
+          DOCKER_API_VERSION: "1.44"
+          JAVA_TOOL_OPTIONS: "-Dapi.version=1.44"
         run: gradle test --no-daemon
 
   sdk-go:
