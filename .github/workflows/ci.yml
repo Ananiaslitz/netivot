@@ -57,7 +57,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-      - run: php -d zend.assertions=1 -d assert.exception=1 tests/KtorSecClientTest.php
+      - run: php -d zend.assertions=1 -d assert.exception=1 tests/NetivotClientTest.php
         working-directory: sdks/php
 
   sdk-java:
@@ -79,4 +79,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
-      - run: helm lint charts/ktor-sec
+      - run: helm lint charts/netivot

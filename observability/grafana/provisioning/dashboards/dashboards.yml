@@ -1,7 +1,7 @@
 apiVersion: 1
 
 providers:
-  - name: "ktor-sec"
+  - name: "netivot"
     orgId: 1
     folder: ""
     type: file

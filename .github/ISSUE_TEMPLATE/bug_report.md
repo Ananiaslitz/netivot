@@ -1,6 +1,7 @@
 ---
 name: Bug report
 about: Report a reproducible bug in ktor-sec
+about: Report a reproducible bug in Netivot
 labels: bug
 ---
 
@@ -15,5 +16,6 @@ What you expected to happen.
 
 **Environment**
 - ktor-sec version:
+- Netivot version:
 - PostgreSQL version:
 - Deployment (Docker Compose / Kubernetes):

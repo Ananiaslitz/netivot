@@ -1,33 +1,33 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: ktor-sec-postgres
+    container_name: netivot-postgres
     environment:
-      POSTGRES_DB: ktor_sec
+      POSTGRES_DB: netivot
       POSTGRES_USER: sec_user
       POSTGRES_PASSWORD: sec_password
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sec_user -d ktor_sec"]
+      test: ["CMD-SHELL", "pg_isready -U sec_user -d netivot"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   wiremock:
     image: wiremock/wiremock:3.10.0
-    container_name: ktor-sec-wiremock
+    container_name: netivot-wiremock
     ports:
       - "8081:8080"
     volumes:
       - ./docker/wiremock/mappings:/home/wiremock/mappings:ro
     command: ["--global-response-templating", "--verbose"]
 
-  ktor-sec:
+  netivot:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: ktor-sec-app
+    container_name: netivot-app
     depends_on:
       postgres:
         condition: service_healthy
@@ -37,7 +37,7 @@ services:
       - "8080:8080"
     environment:
       PORT: "8080"
-      DB_URL: "jdbc:postgresql://postgres:5432/ktor_sec"
+      DB_URL: "jdbc:postgresql://postgres:5432/netivot"
       DB_USER: "sec_user"
       DB_PASSWORD: "sec_password"
       LEDGER_BASE_URL: "http://wiremock:8080"
@@ -47,18 +47,18 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.55.1
-    container_name: ktor-sec-prometheus
+    container_name: netivot-prometheus
     ports:
       - "9090:9090"
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
     depends_on:
-      - ktor-sec
+      - netivot
 
   grafana:
     image: grafana/grafana:11.4.0
-    container_name: ktor-sec-grafana
+    container_name: netivot-grafana
     ports:
       - "3000:3000"
     environment:
@@ -67,6 +67,6 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./observability/grafana-dashboard.json:/var/lib/grafana/dashboards/ktor-sec-dashboard.json:ro
+      - ./observability/grafana-dashboard.json:/var/lib/grafana/dashboards/netivot-dashboard.json:ro
     depends_on:
       - prometheus

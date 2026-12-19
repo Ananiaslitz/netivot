@@ -63,7 +63,7 @@ function Assert-True([bool]$Cond, [string]$Msg = "Assertion failed") {
 }
 
 $runId = [guid]::NewGuid().ToString().Substring(0, 8)
-Write-Host "=== ktor-sec Full Endpoint & Scenario Verification ($BaseUrl) [runId=$runId] ===" -ForegroundColor Cyan
+Write-Host "=== Netivot Full Endpoint & Scenario Verification ($BaseUrl) [runId=$runId] ===" -ForegroundColor Cyan
 
 # 1. Health, Docs, Console, Metrics
 Assert-Test "GET /health/live, /health/ready, /health -> 200 OK" {
@@ -80,7 +80,7 @@ Assert-Test "GET /openapi.yaml, /docs, /admin, /metrics -> 200 OK" {
     Assert-Eq 200 $docs.Status
     $admin = Invoke-Api "GET" "/admin"
     Assert-Eq 200 $admin.Status
-    Assert-True ($admin.Body -match "ktor-sec Admin Console") "Missing Admin Console title"
+    Assert-True ($admin.Body -match "Netivot Admin Console") "Missing Admin Console title"
     Assert-True ($admin.Body -match "Feature Flags") "Missing Feature Flags tab"
     $metrics = Invoke-Api "GET" "/metrics"
     Assert-Eq 200 $metrics.Status
@@ -207,7 +207,7 @@ Assert-Test "pix-cashout Happy Path, Idempotent Replay, _flag_variants audit, Cr
         "Idempotency-Key"  = $idem
         "X-Correlation-Id" = $corr
         "X-Tenant-Id"      = $tenantA
-    } -Body '{"account_id":"acc-100","amount":120.0,"pix_key":"qa@ktor-sec.io"}'
+    } -Body '{"account_id":"acc-100","amount":120.0,"pix_key":"qa@netivot.io"}'
     Assert-Eq 202 $start.Status
     $snap = $start.Body | ConvertFrom-Json
     Assert-Eq "WAITING_ASYNC" $snap.status
@@ -219,7 +219,7 @@ Assert-Test "pix-cashout Happy Path, Idempotent Replay, _flag_variants audit, Cr
         "Idempotency-Key"  = $idem
         "X-Correlation-Id" = $corr
         "X-Tenant-Id"      = $tenantA
-    } -Body '{"account_id":"acc-100","amount":120.0,"pix_key":"qa@ktor-sec.io"}'
+    } -Body '{"account_id":"acc-100","amount":120.0,"pix_key":"qa@netivot.io"}'
     Assert-Eq 200 $replay.Status
     Assert-Eq $snap.execution_id (($replay.Body | ConvertFrom-Json).execution_id)
 
@@ -232,7 +232,7 @@ Assert-Test "pix-cashout Happy Path, Idempotent Replay, _flag_variants audit, Cr
         "Idempotency-Key"  = "qa-idem-b-$runId"
         "X-Correlation-Id" = $corr
         "X-Tenant-Id"      = $tenantB
-    } -Body '{"account_id":"acc-200","amount":80.0,"pix_key":"b@ktor-sec.io"}'
+    } -Body '{"account_id":"acc-200","amount":80.0,"pix_key":"b@netivot.io"}'
     Assert-Eq 202 $startB.Status
 
     # Resume tenantA -> COMPLETED
@@ -288,7 +288,7 @@ Assert-Test "Admin Search, Stats, Metrics & Cleanup" {
     Assert-True ($arr.Count -ge 2) "Expected >= 2 matching executions across tenants"
 
     $metrics = Invoke-Api "GET" "/metrics"
-    Assert-True ($metrics.Body -match "ktor_sec_flag_evaluations_total") "Expected Prometheus flag metric"
+    Assert-True ($metrics.Body -match "netivot_flag_evaluations_total") "Expected Prometheus flag metric"
 
     $delR = Invoke-Api "DELETE" "/v1/admin/rollouts/pix-cashout?tenant=$tenantA"
     Assert-Eq 200 $delR.Status

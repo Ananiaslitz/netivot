@@ -1,11 +1,11 @@
 groups:
-  - name: ktor-sec-sagas
+  - name: netivot-sagas
     rules:
-      - alert: KtorSecHighCompensationRate
+      - alert: NetivotHighCompensationRate
         expr: |
-          sum(rate(ktor_sec_compensations_total[5m]))
+          sum(rate(netivot_compensations_total[5m]))
           /
-          clamp_min(sum(rate(ktor_sec_executions_started_total[5m])), 0.001) > 0.15
+          clamp_min(sum(rate(netivot_executions_started_total[5m])), 0.001) > 0.15
         for: 5m
         labels:
           severity: warning
@@ -13,8 +13,8 @@ groups:
           summary: "High saga compensation rate (> 15%)"
           description: "More than 15% of sagas are triggering compensations over the last 5 minutes."
 
-      - alert: KtorSecCompensationFailed
-        expr: increase(ktor_sec_compensations_total{result="COMPENSATION_FAILED"}[5m]) > 0
+      - alert: NetivotCompensationFailed
+        expr: increase(netivot_compensations_total{result="COMPENSATION_FAILED"}[5m]) > 0
         for: 1m
         labels:
           severity: critical
@@ -22,8 +22,8 @@ groups:
           summary: "Saga compensation failed (requires manual reconciliation)"
           description: "At least one saga entered COMPENSATION_FAILED in the last 5 minutes."
 
-      - alert: KtorSecHighStepLatencyP99
-        expr: histogram_quantile(0.99, sum(rate(ktor_sec_step_duration_seconds_bucket[5m])) by (le, workflow, state)) > 3.0
+      - alert: NetivotHighStepLatencyP99
+        expr: histogram_quantile(0.99, sum(rate(netivot_step_duration_seconds_bucket[5m])) by (le, workflow, state)) > 3.0
         for: 5m
         labels:
           severity: warning

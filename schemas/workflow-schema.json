@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ktor-sec.dev/schemas/workflow-schema.json",
-  "title": "ktor-sec Workflow Definition",
-  "description": "Declarative Saga state machine definition for ktor-sec.",
+  "$id": "https://netivot.dev/schemas/workflow-schema.json",
+  "title": "Netivot Workflow Definition",
+  "description": "Declarative Saga state machine definition for Netivot.",
   "type": "object",
   "required": ["name", "version", "initial_state", "states"],
   "additionalProperties": false,

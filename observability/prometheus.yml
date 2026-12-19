@@ -6,7 +6,7 @@ rule_files:
   - /etc/prometheus/prometheus-alerts.yml
 
 scrape_configs:
-  - job_name: "ktor-sec"
+  - job_name: "netivot"
     metrics_path: "/metrics"
     static_configs:
-      - targets: ["ktor-sec:8080"]
+      - targets: ["netivot:8080"]

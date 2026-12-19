@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an enhancement for ktor-sec
+about: Suggest an enhancement for Netivot
 labels: enhancement
 ---
 

@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}-ktor-sec
+  name: {{ .Release.Name }}-netivot
   labels:
-    app.kubernetes.io/name: ktor-sec
+    app.kubernetes.io/name: netivot
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
@@ -11,25 +11,25 @@ spec:
   {{- end }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: ktor-sec
+      app.kubernetes.io/name: netivot
       app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: ktor-sec
+        app.kubernetes.io/name: netivot
         app.kubernetes.io/instance: {{ .Release.Name }}
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: "/metrics"
         prometheus.io/port: "{{ .Values.service.port }}"
     spec:
-      serviceAccountName: {{ .Release.Name }}-ktor-sec
+      serviceAccountName: {{ .Release.Name }}-netivot
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
       containers:
-        - name: ktor-sec
+        - name: netivot
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
