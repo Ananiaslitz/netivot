@@ -1,7 +1,7 @@
-# ktor-sec — Antigravity Workspace Rules
+# Netivot — Antigravity Workspace Rules
 
 ## Project Overview
-- **Project**: ktor-sec (Saga Execution Coordinator)
+- **Project**: Netivot (Saga Execution Coordinator)
 - **Stack**: Kotlin 2.0+ (JVM 21), Ktor 3.x (Netty/CIO), PostgreSQL 16, Flyway, HikariCP, kotlinx.serialization, kaml, CEL (`dev.cel:cel`), Micrometer/Prometheus, OpenTelemetry
 - **Description**: Multi-workflow Saga Execution Coordinator driven by declarative YAML state machines (`workflows/*.yml`), following Clean Architecture and DDD principles.
 

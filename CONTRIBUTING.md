@@ -1,6 +1,6 @@
-# Contributing to ktor-sec
+# Contributing to Netivot
 
-Thank you for your interest in contributing to **ktor-sec**!
+Thank you for your interest in contributing to **Netivot**!
 
 ## Architecture Rules
 
@@ -18,7 +18,7 @@ docker run --rm -v "${PWD}:/workspace" -w /workspace \
   -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal \
   -e DOCKER_API_VERSION=1.44 \
   -e JAVA_TOOL_OPTIONS="-Dapi.version=1.44" \
-  gradle:8.14-jdk21 gradle test --no-daemon --project-cache-dir /tmp/gradle-project-cache -PbuildDir=/tmp/ktor-sec-build
+  gradle:8.14-jdk21 gradle test --no-daemon --project-cache-dir /tmp/gradle-project-cache -PbuildDir=/tmp/netivot-build
 ```
 
 ## Commit Standards

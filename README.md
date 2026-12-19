@@ -1,4 +1,4 @@
-# ktor-sec (Saga Execution Coordinator)
+# Netivot (Saga Execution Coordinator)
 
 A high-concurrency, CNCF-aligned **Saga Execution Coordinator (SEC)** built with **Kotlin 2.1+**, **Ktor 3.x**, **PostgreSQL 16**, and **CEL (Common Expression Language)**, following Clean Architecture and Domain-Driven Design (DDD).
 
@@ -16,14 +16,14 @@ A high-concurrency, CNCF-aligned **Saga Execution Coordinator (SEC)** built with
 ## Multi-Module Architecture
 
 ```text
-ktor-sec/
-├── ktor-sec-contracts/   # Shared DTOs, ExecutionStatus, EventType
-├── ktor-sec-sdk/         # Lightweight Kotlin Client SDK (KtorSecClient)
-├── ktor-sec-core/        # Pure Domain (SagaEngine, CompensationEngine, GraphValidator, CEL, UuidV7) & Use Cases
-├── ktor-sec-cli/         # Offline CLI (validate, mermaid, eval-cel)
-├── ktor-sec-server/      # Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & CNCF Admin UI
+netivot/
+├── netivot-contracts/   # Shared DTOs, ExecutionStatus, EventType
+├── netivot-sdk/         # Lightweight Kotlin Client SDK (NetivotClient)
+├── netivot-core/        # Pure Domain (SagaEngine, CompensationEngine, GraphValidator, CEL, UuidV7) & Use Cases
+├── netivot-cli/         # Offline CLI (validate, mermaid, eval-cel)
+├── netivot-server/      # Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & CNCF Admin UI
 ├── sdks/                 # Official Polyglot SDKs (Java 21, Go, TypeScript, PHP 8.2+)
-├── charts/ktor-sec/      # Official Kubernetes Helm Chart (HPA, PDB, ServiceAccount, ServiceMonitor)
+├── charts/netivot/      # Official Kubernetes Helm Chart (HPA, PDB, ServiceAccount, ServiceMonitor)
 ├── observability/        # Prometheus config, Alert rules, and auto-provisioned Grafana dashboard
 ├── scripts/              # End-to-end live verification harness (verify-all-endpoints.ps1)
 └── docs/formal/          # TLA+ formal specification (SagaCoordinator.tla)
@@ -37,13 +37,13 @@ docker compose up -d --build
 
 - **Swagger UI (OpenAPI 3.1):** http://localhost:8080/docs
 - **Admin Console (Mermaid DAG & Event Trail):** http://localhost:8080/admin
-- **Grafana Dashboard:** http://localhost:3000/d/ktor-sec-overview/ktor-sec-saga-execution-coordinator
+- **Grafana Dashboard:** http://localhost:3000/d/netivot-overview/netivot-saga-execution-coordinator
 - **Prometheus UI:** http://localhost:9090
 
-## Kotlin Client SDK (`ktor-sec-sdk`)
+## Kotlin Client SDK (`netivot-sdk`)
 
 ```kotlin
-val client = KtorSecClient(
+val client = NetivotClient(
     baseUrl = "http://localhost:8080",
     tenantId = "bank-a",
     bearerToken = jwtToken
@@ -59,7 +59,7 @@ val started = client.startExecution(
 
 | Variable | Default | Description |
 |---|---|---|
-| `DB_URL` / `DB_USER` / `DB_PASSWORD` | `localhost:5432/ktor_sec` | PostgreSQL 16 JDBC connection |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | `localhost:5432/netivot` | PostgreSQL 16 JDBC connection |
 | `AUTH_ENABLED` | `false` | Enables JWT authentication & RBAC (`SEC_VIEWER`, `SEC_EXECUTOR`, `SEC_ADMIN`) |
 | `TENANCY_MODE` | `STRICT` | `STRICT` (requires registered `ACTIVE` tenant) or `AUTO_PROVISION` |
 | `OIDC_JWKS_URL` / `JWT_ISSUER` / `JWT_AUDIENCE` | — | Enables `RS256` OIDC verification via JWKS |
