@@ -5,8 +5,12 @@ import com.sec.contracts.ForceCompensateRequest
 import com.sec.domain.engine.MermaidRenderer
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.WorkflowNotFoundException
+import com.sec.domain.port.AuditEntry
+import com.sec.domain.port.AuditLogRepository
 import com.sec.domain.port.DefinitionRepository
 import com.sec.infrastructure.security.AuthPrincipalKey
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveText
@@ -26,10 +30,38 @@ data class AdminStatsResponse(
     val counts: Map<String, Long>
 )
 
+@Serializable
+data class DlqReplayResponse(
+    val replayed: Int
+)
+
+@Serializable
+data class OutboxMessageResponse(
+    val id: String,
+    val executionId: String,
+    val eventType: String,
+    val status: String,
+    val attempts: Int,
+    val createdAt: String
+)
+
+@Serializable
+data class AuditEntryResponse(
+    val id: String,
+    val tenantId: String,
+    val actor: String,
+    val action: String,
+    val resourceType: String,
+    val resourceId: String,
+    val details: JsonObject,
+    val createdAt: String
+)
+
 fun Route.adminRoutes(
     adminOperationsUseCase: AdminOperationsUseCase,
     definitionRepository: DefinitionRepository,
-    json: Json = Json { ignoreUnknownKeys = true }
+    json: Json = Json { ignoreUnknownKeys = true },
+    auditLogRepository: AuditLogRepository? = null
 ) {
     route("/v1/admin") {
         get("/stats") {
@@ -63,18 +95,111 @@ fun Route.adminRoutes(
 
         post("/executions/{executionId}/compensate") {
             val executionId = parseUuid(call.parameters["executionId"])
-            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val tenantId = principal?.tenantId
             val raw = call.receiveText()
             val req = if (raw.isBlank()) ForceCompensateRequest() else json.decodeFromString(ForceCompensateRequest.serializer(), raw)
             val updated = adminOperationsUseCase.forceCompensate(executionId, req.reason, tenantId)
+            auditLogRepository?.record(
+                AuditEntry(
+                    tenantId = updated.tenantId,
+                    actor = principal?.subject ?: "system",
+                    action = "FORCE_COMPENSATE",
+                    resourceType = "EXECUTION",
+                    resourceId = executionId.toString(),
+                    details = JsonObject(mapOf("reason" to JsonPrimitive(req.reason)))
+                )
+            )
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
         }
 
         post("/executions/{executionId}/retry") {
             val executionId = parseUuid(call.parameters["executionId"])
-            val tenantId = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val tenantId = principal?.tenantId
             val updated = adminOperationsUseCase.retryExecution(executionId, tenantId)
+            auditLogRepository?.record(
+                AuditEntry(
+                    tenantId = updated.tenantId,
+                    actor = principal?.subject ?: "system",
+                    action = "RETRY_EXECUTION",
+                    resourceType = "EXECUTION",
+                    resourceId = executionId.toString()
+                )
+            )
             call.respond(HttpStatusCode.OK, updated.toSnapshotResponse())
+        }
+
+        post("/executions/replay-failed") {
+            val workflowName = call.request.queryParameters["workflow"]?.takeIf { it.isNotBlank() }
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val tenantId = principal?.tenantId
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            val replayed = adminOperationsUseCase.replayCompensationFailed(workflowName, tenantId, limit)
+                .map { it.toSnapshotResponse() }
+            auditLogRepository?.record(
+                AuditEntry(
+                    tenantId = tenantId ?: "default",
+                    actor = principal?.subject ?: "system",
+                    action = "REPLAY_COMPENSATION_FAILED",
+                    resourceType = "EXECUTION",
+                    resourceId = workflowName ?: "*",
+                    details = JsonObject(mapOf("count" to JsonPrimitive(replayed.size)))
+                )
+            )
+            call.respond(HttpStatusCode.OK, replayed)
+        }
+
+        get("/outbox/dlq") {
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            val items = adminOperationsUseCase.listDeadLetteredOutbox(limit).map {
+                OutboxMessageResponse(
+                    id = it.id.toString(),
+                    executionId = it.executionId.toString(),
+                    eventType = it.eventType.name,
+                    status = it.status.name,
+                    attempts = it.attempts,
+                    createdAt = it.createdAt.toString()
+                )
+            }
+            call.respond(HttpStatusCode.OK, items)
+        }
+
+        post("/outbox/dlq/replay") {
+            val idParam = call.request.queryParameters["id"]?.takeIf { it.isNotBlank() }?.let { parseUuid(it) }
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+            val count = adminOperationsUseCase.replayDeadLetteredOutbox(idParam, limit)
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            auditLogRepository?.record(
+                AuditEntry(
+                    tenantId = principal?.tenantId ?: "default",
+                    actor = principal?.subject ?: "system",
+                    action = "REPLAY_OUTBOX_DLQ",
+                    resourceType = "OUTBOX",
+                    resourceId = idParam?.toString() ?: "*",
+                    details = JsonObject(mapOf("replayed" to JsonPrimitive(count)))
+                )
+            )
+            call.respond(HttpStatusCode.OK, DlqReplayResponse(replayed = count))
+        }
+
+        get("/audit") {
+            val principalTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
+            val tenantId = principalTenant ?: call.request.queryParameters["tenant"]?.takeIf { it.isNotBlank() }
+            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
+            val entries = (auditLogRepository?.list(tenantId, limit) ?: emptyList()).map {
+                AuditEntryResponse(
+                    id = it.id.toString(),
+                    tenantId = it.tenantId,
+                    actor = it.actor,
+                    action = it.action,
+                    resourceType = it.resourceType,
+                    resourceId = it.resourceId,
+                    details = it.details,
+                    createdAt = it.createdAt.toString()
+                )
+            }
+            call.respond(HttpStatusCode.OK, entries)
         }
 
         get("/workflows/{workflowName}/mermaid") {

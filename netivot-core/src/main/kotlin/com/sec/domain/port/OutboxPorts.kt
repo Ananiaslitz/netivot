@@ -7,6 +7,8 @@ interface OutboxRepository {
     suspend fun claimPending(limit: Int = 50): List<OutboxMessage>
     suspend fun markPublished(id: UUID)
     suspend fun markFailedAttempt(id: UUID, maxAttempts: Int = 5)
+    suspend fun listDeadLettered(limit: Int = 50): List<OutboxMessage> = emptyList()
+    suspend fun replayDeadLettered(id: UUID? = null, limit: Int = 100): Int = 0
 }
 
 interface OutboxDispatcherPort {

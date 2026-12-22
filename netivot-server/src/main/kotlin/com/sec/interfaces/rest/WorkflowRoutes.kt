@@ -6,7 +6,10 @@ import com.sec.contracts.ResumeRequest
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.port.DefinitionRepository
 import com.sec.infrastructure.security.AuthPrincipalKey
+import com.sec.infrastructure.security.TenantRateLimiter
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.header
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
@@ -23,7 +26,8 @@ fun Route.workflowRoutes(
     startWorkflowUseCase: StartWorkflowUseCase,
     resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,
     definitionRepository: DefinitionRepository,
-    json: Json = Json { ignoreUnknownKeys = true }
+    json: Json = Json { ignoreUnknownKeys = true },
+    tenantRateLimiter: TenantRateLimiter? = null
 ) {
     route("/v1/workflows") {
         get {
@@ -45,6 +49,14 @@ fun Route.workflowRoutes(
                 throw SecurityException("X-Tenant-Id header '$headerTenant' does not match authenticated tenant")
             }
             val tenantId = principalTenant ?: headerTenant ?: "default"
+            if (tenantRateLimiter != null && !tenantRateLimiter.tryAcquire(tenantId)) {
+                call.response.header(HttpHeaders.RetryAfter, "1")
+                call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    mapOf("error" to "RATE_LIMIT_EXCEEDED", "message" to "Rate limit exceeded for tenant '$tenantId'")
+                )
+                return@post
+            }
             val traceId = call.request.header("X-Trace-Id")?.takeIf { it.isNotBlank() }
                 ?: call.request.header("traceparent")?.takeIf { it.isNotBlank() }
                 ?: UUID.randomUUID().toString()
@@ -84,6 +96,14 @@ fun Route.workflowRoutes(
                 throw SecurityException("X-Tenant-Id header '$headerTenant' does not match authenticated tenant")
             }
             val tenantId = principalTenant ?: headerTenant ?: "default"
+            if (tenantRateLimiter != null && !tenantRateLimiter.tryAcquire(tenantId)) {
+                call.response.header(HttpHeaders.RetryAfter, "1")
+                call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    mapOf("error" to "RATE_LIMIT_EXCEEDED", "message" to "Rate limit exceeded for tenant '$tenantId'")
+                )
+                return@post
+            }
             val request = call.receive<ResumeRequest>()
             val updated = resumeAsyncWorkflowUseCase.execute(
                 correlationId = correlationId,

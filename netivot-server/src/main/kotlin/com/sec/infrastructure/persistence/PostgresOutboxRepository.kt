@@ -40,20 +40,7 @@ class PostgresOutboxRepository(
                         ps.executeQuery().use { rs ->
                             buildList {
                                 while (rs.next()) {
-                                    add(
-                                        OutboxMessage(
-                                            id = rs.getObject("id", UUID::class.java),
-                                            executionId = rs.getObject("execution_id", UUID::class.java),
-                                            eventType = EventType.valueOf(rs.getString("event_type")),
-                                            payload = dataProtector.unprotectFromStorage(
-                                                rs.getString("payload_json") ?: "{}"
-                                            ),
-                                            status = OutboxStatus.valueOf(rs.getString("status")),
-                                            attempts = rs.getInt("attempts"),
-                                            createdAt = rs.getTimestamp("created_at").toInstant(),
-                                            publishedAt = rs.getTimestamp("published_at")?.toInstant()
-                                        )
-                                    )
+                                    add(mapOutboxRow(rs))
                                 }
                             }
                         }
@@ -118,4 +105,69 @@ class PostgresOutboxRepository(
             }
         }
     }
+
+    override suspend fun listDeadLettered(limit: Int): List<OutboxMessage> = withContext(Dispatchers.IO) {
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(
+                """
+                SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
+                FROM workflow_outbox
+                WHERE status = 'DEAD_LETTER'
+                ORDER BY created_at DESC
+                LIMIT ?
+                """.trimIndent()
+            ).use { ps ->
+                ps.setInt(1, limit.coerceIn(1, 500))
+                ps.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) add(mapOutboxRow(rs))
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun replayDeadLettered(id: UUID?, limit: Int): Int = withContext(Dispatchers.IO) {
+        dataSource.connection.use { conn ->
+            if (id != null) {
+                conn.prepareStatement(
+                    """
+                    UPDATE workflow_outbox
+                    SET status = 'PENDING', attempts = 0, claimed_at = NULL
+                    WHERE id = ? AND status = 'DEAD_LETTER'
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setObject(1, id)
+                    ps.executeUpdate()
+                }
+            } else {
+                conn.prepareStatement(
+                    """
+                    UPDATE workflow_outbox
+                    SET status = 'PENDING', attempts = 0, claimed_at = NULL
+                    WHERE id IN (
+                        SELECT id FROM workflow_outbox
+                        WHERE status = 'DEAD_LETTER'
+                        ORDER BY created_at ASC
+                        LIMIT ?
+                    )
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setInt(1, limit.coerceIn(1, 1000))
+                    ps.executeUpdate()
+                }
+            }
+        }
+    }
+
+    private fun mapOutboxRow(rs: java.sql.ResultSet): OutboxMessage = OutboxMessage(
+        id = rs.getObject("id", UUID::class.java),
+        executionId = rs.getObject("execution_id", UUID::class.java),
+        eventType = EventType.valueOf(rs.getString("event_type")),
+        payload = dataProtector.unprotectFromStorage(rs.getString("payload_json") ?: "{}"),
+        status = OutboxStatus.valueOf(rs.getString("status")),
+        attempts = rs.getInt("attempts"),
+        createdAt = rs.getTimestamp("created_at").toInstant(),
+        publishedAt = rs.getTimestamp("published_at")?.toInstant()
+    )
 }

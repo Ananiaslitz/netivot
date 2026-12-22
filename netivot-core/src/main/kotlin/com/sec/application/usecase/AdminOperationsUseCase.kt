@@ -6,9 +6,11 @@ import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.OutboxMessage
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.OutboxRepository
 import java.time.Instant
 import java.util.UUID
 
@@ -16,7 +18,8 @@ class AdminOperationsUseCase(
     private val definitionRepository: DefinitionRepository,
     private val executionRepository: ExecutionRepository,
     private val sagaEngine: SagaEngine,
-    private val compensationEngine: CompensationEngine
+    private val compensationEngine: CompensationEngine,
+    private val outboxRepository: OutboxRepository? = null
 ) {
     suspend fun listExecutions(
         status: ExecutionStatus? = null,
@@ -84,6 +87,31 @@ class AdminOperationsUseCase(
             else -> throw InvalidExecutionStateException(
                 "Execution '$executionId' in status '${execution.status}' cannot be retried"
             )
+        }
+    }
+
+    suspend fun listDeadLetteredOutbox(limit: Int = 50): List<OutboxMessage> {
+        return outboxRepository?.listDeadLettered(limit) ?: emptyList()
+    }
+
+    suspend fun replayDeadLetteredOutbox(id: UUID? = null, limit: Int = 100): Int {
+        return outboxRepository?.replayDeadLettered(id, limit) ?: 0
+    }
+
+    suspend fun replayCompensationFailed(
+        workflowName: String? = null,
+        tenantId: String? = null,
+        limit: Int = 50
+    ): List<Execution> {
+        val failed = executionRepository.listExecutions(
+            status = ExecutionStatus.COMPENSATION_FAILED,
+            workflowName = workflowName,
+            tenantId = tenantId,
+            limit = limit.coerceIn(1, 200),
+            offset = 0
+        )
+        return failed.mapNotNull { exec ->
+            runCatching { retryExecution(exec.id, tenantId) }.getOrNull()
         }
     }
 }

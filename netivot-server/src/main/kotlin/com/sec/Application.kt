@@ -142,6 +142,8 @@ fun Application.secModule(
     val outboxRepository = PostgresOutboxRepository(dataSource, appJson, settings.dataProtector)
     val tenantRepository = PostgresTenantRepository(dataSource, appJson)
     val featureFlagRepository = PostgresFeatureFlagRepository(dataSource, appJson)
+    val auditLogRepository = com.sec.infrastructure.persistence.PostgresAuditLogRepository(dataSource, appJson)
+    val tenantRateLimiter = com.sec.infrastructure.security.TenantRateLimiter(meterRegistry = prometheusRegistry)
 
     val conditionEvaluator = ConditionEvaluator()
     val graphValidator = GraphValidator(conditionEvaluator)
@@ -157,7 +159,7 @@ fun Application.secModule(
         definitions.forEach { definitionRepository.upsertAndVerify(it) }
     }
 
-    val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson)
+    val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson, meterRegistry = prometheusRegistry)
     val outboxDispatcher = customOutboxDispatcher ?: WebhookOutboxDispatcher(json = appJson)
 
     val compensationEngine = CompensationEngine(executionRepository, actionDispatcher, sagaMetrics)
@@ -170,7 +172,7 @@ fun Application.secModule(
     val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, tenantUseCase)
     val processTimeoutsUseCase = ProcessTimeoutsUseCase(definitionRepository, executionRepository, sagaEngine)
     val processStuckExecutionsUseCase = ProcessStuckExecutionsUseCase(definitionRepository, executionRepository, sagaEngine)
-    val adminOperationsUseCase = AdminOperationsUseCase(definitionRepository, executionRepository, sagaEngine, compensationEngine)
+    val adminOperationsUseCase = AdminOperationsUseCase(definitionRepository, executionRepository, sagaEngine, compensationEngine, outboxRepository)
 
     val timeoutWorker = TimeoutSchedulerWorker(processTimeoutsUseCase, settings.timeoutPollIntervalMs)
     val reaperWorker = ReaperWorker(processStuckExecutionsUseCase, settings.reaperPollIntervalMs, settings.reaperStaleThresholdMs)
@@ -226,9 +228,9 @@ fun Application.secModule(
             call.respondText(prometheusRegistry.scrape())
         }
         docsRoutes()
-        workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson)
+        workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson, tenantRateLimiter)
         executionQueryRoutes(executionRepository)
-        adminRoutes(adminOperationsUseCase, definitionRepository, appJson)
+        adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository)
         tenantRoutes(tenantUseCase)
         featureFlagRoutes(featureFlagUseCase)
     }

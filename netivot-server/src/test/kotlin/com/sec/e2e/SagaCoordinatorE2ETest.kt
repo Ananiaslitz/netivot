@@ -382,7 +382,7 @@ class SagaCoordinatorE2ETest {
         application {
             secModule(
                 settings = settings,
-                customOutboxDispatcher = WebhookOutboxDispatcher("${wireMock.baseUrl()}/outbox-webhook")
+                customOutboxDispatcher = WebhookOutboxDispatcher("${wireMock.baseUrl()}/outbox-webhook", allowPrivateUrls = true)
             )
         }
 
@@ -879,5 +879,40 @@ class SagaCoordinatorE2ETest {
         client.delete("/v1/admin/rollouts/pix-cashout?tenant=default")
         client.delete("/v1/admin/flags/fraud_v2?tenant=default")
         client.delete("/v1/admin/flags/scoring_tier?tenant=default")
+    }
+
+    @Test
+    fun `dlq replay and partitioned admin audit trail work end-to-end`() = testApplication {
+        application {
+            secModule(testSettings())
+        }
+
+        // Trigger a force-compensate to produce an audited admin action in partitioned admin_audit_log
+        val startResp = client.post("/v1/workflows/pix-cashout/executions") {
+            header("Idempotency-Key", "audit-idem-${UUID.randomUUID()}")
+            contentType(ContentType.Application.Json)
+            setBody("""{"amount": 55.0, "pix_key": "audit@netivot.io"}""")
+        }
+        assertEquals(HttpStatusCode.Accepted, startResp.status)
+        val started = json.decodeFromString(ExecutionSnapshotResponse.serializer(), startResp.bodyAsText())
+
+        val compResp = client.post("/v1/admin/executions/${started.executionId}/compensate") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"reason": "Audit verification"}""")
+        }
+        assertEquals(HttpStatusCode.OK, compResp.status)
+
+        val dlqResp = client.get("/v1/admin/outbox/dlq")
+        assertEquals(HttpStatusCode.OK, dlqResp.status)
+
+        val replayResp = client.post("/v1/admin/outbox/dlq/replay")
+        assertEquals(HttpStatusCode.OK, replayResp.status)
+        assertTrue(replayResp.bodyAsText().contains("replayed"))
+
+        val auditResp = client.get("/v1/admin/audit?limit=10")
+        assertEquals(HttpStatusCode.OK, auditResp.status)
+        val auditBody = auditResp.bodyAsText()
+        assertTrue(auditBody.contains("FORCE_COMPENSATE"))
+        assertTrue(auditBody.contains("REPLAY_OUTBOX_DLQ"))
     }
 }
