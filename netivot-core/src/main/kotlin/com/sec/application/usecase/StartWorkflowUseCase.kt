@@ -1,5 +1,6 @@
 package com.sec.application.usecase
 
+import com.sec.domain.engine.InputSchemaValidator
 import com.sec.domain.engine.SagaEngine
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
@@ -52,6 +53,8 @@ class StartWorkflowUseCase(
         val definition = featureFlagUseCase?.resolveWorkflowDefinition(workflowName, validatedTenant, resolvedCorrelationId)
             ?: definitionRepository.findLatest(workflowName)
             ?: throw WorkflowNotFoundException("Workflow '$workflowName' is not registered")
+
+        InputSchemaValidator.validate(initialPayload, definition.inputSchema)
 
         val now = Instant.now()
         val executionId = UuidV7.generate()

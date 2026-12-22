@@ -4,6 +4,8 @@ import com.charleskorn.kaml.Yaml
 import com.sec.domain.engine.GraphValidator
 import com.sec.domain.model.ActionSpec
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.InputPropertySchema
+import com.sec.domain.model.InputSchema
 import com.sec.domain.model.StateNode
 import com.sec.domain.model.StateType
 import com.sec.domain.model.Transition
@@ -47,11 +49,31 @@ data class YamlStateDto(
 )
 
 @Serializable
+data class YamlInputPropertyDto(
+    val type: String,
+    val minimum: Double? = null,
+    val maximum: Double? = null,
+    @SerialName("min_length")
+    val minLength: Int? = null,
+    @SerialName("max_length")
+    val maxLength: Int? = null,
+    val pattern: String? = null
+)
+
+@Serializable
+data class YamlInputSchemaDto(
+    val required: List<String> = emptyList(),
+    val properties: Map<String, YamlInputPropertyDto> = emptyMap()
+)
+
+@Serializable
 data class YamlWorkflowDto(
     val name: String,
     val version: String,
     @SerialName("initial_state")
     val initialState: String,
+    @SerialName("input_schema")
+    val inputSchema: YamlInputSchemaDto? = null,
     val states: Map<String, YamlStateDto>
 )
 
@@ -149,7 +171,22 @@ class YamlWorkflowLoader(
             initialState = dto.initialState,
             states = states,
             checksumSha256 = sha256Hex(rawYaml),
-            rawYaml = rawYaml
+            rawYaml = rawYaml,
+            inputSchema = dto.inputSchema?.let { schemaDto ->
+                InputSchema(
+                    required = schemaDto.required,
+                    properties = schemaDto.properties.mapValues { (_, p) ->
+                        InputPropertySchema(
+                            type = p.type,
+                            minimum = p.minimum,
+                            maximum = p.maximum,
+                            minLength = p.minLength,
+                            maxLength = p.maxLength,
+                            pattern = p.pattern
+                        )
+                    }
+                )
+            }
         )
 
         graphValidator.validate(definition)

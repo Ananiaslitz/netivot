@@ -32,13 +32,28 @@ data class StateNode(
     val transitions: List<Transition> = emptyList()
 )
 
+data class InputPropertySchema(
+    val type: String, // string, number, integer, boolean, object, array
+    val minimum: Double? = null,
+    val maximum: Double? = null,
+    val minLength: Int? = null,
+    val maxLength: Int? = null,
+    val pattern: String? = null
+)
+
+data class InputSchema(
+    val required: List<String> = emptyList(),
+    val properties: Map<String, InputPropertySchema> = emptyMap()
+)
+
 data class WorkflowDefinition(
     val name: String,
     val version: String,
     val initialState: String,
     val states: Map<String, StateNode>,
     val checksumSha256: String,
-    val rawYaml: String
+    val rawYaml: String,
+    val inputSchema: InputSchema? = null
 ) {
     companion object {
         const val COMPENSATE_TARGET = "COMPENSATE"
