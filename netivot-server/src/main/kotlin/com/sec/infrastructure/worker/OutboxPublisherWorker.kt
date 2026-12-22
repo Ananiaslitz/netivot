@@ -2,13 +2,17 @@ package com.sec.infrastructure.worker
 
 import com.sec.domain.port.OutboxDispatcherPort
 import com.sec.domain.port.OutboxRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 
 class OutboxPublisherWorker(
@@ -29,13 +33,21 @@ class OutboxPublisherWorker(
                 try {
                     val pending = outboxRepository.claimPending(batchLimit)
                     for (msg in pending) {
-                        val delivered = runCatching { outboxDispatcher.publish(msg) }.getOrDefault(false)
+                        val delivered = try {
+                            outboxDispatcher.publish(msg)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
                         if (delivered) {
                             outboxRepository.markPublished(msg.id)
                         } else {
                             outboxRepository.markFailedAttempt(msg.id)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logger.error("Error in OutboxPublisherWorker loop: {}", e.message, e)
                 }
@@ -44,9 +56,12 @@ class OutboxPublisherWorker(
         }
     }
 
-    fun stop() {
+    fun stop(drainTimeoutMs: Long = 5_000L) {
         logger.info("Stopping OutboxPublisherWorker")
-        job?.cancel()
+        val current = job
         job = null
+        if (current != null) {
+            runBlocking { withTimeoutOrNull(drainTimeoutMs) { current.cancelAndJoin() } }
+        }
     }
 }

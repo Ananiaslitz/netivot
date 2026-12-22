@@ -1,13 +1,17 @@
 package com.sec.infrastructure.worker
 
 import com.sec.application.usecase.ProcessStuckExecutionsUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 
 class ReaperWorker(
@@ -30,6 +34,8 @@ class ReaperWorker(
             while (isActive) {
                 try {
                     processStuckExecutionsUseCase.recoverStuck(staleThresholdMs, batchLimit)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logger.error("Error in ReaperWorker loop: {}", e.message, e)
                 }
@@ -38,9 +44,12 @@ class ReaperWorker(
         }
     }
 
-    fun stop() {
+    fun stop(drainTimeoutMs: Long = 5_000L) {
         logger.info("Stopping ReaperWorker")
-        job?.cancel()
+        val current = job
         job = null
+        if (current != null) {
+            runBlocking { withTimeoutOrNull(drainTimeoutMs) { current.cancelAndJoin() } }
+        }
     }
 }

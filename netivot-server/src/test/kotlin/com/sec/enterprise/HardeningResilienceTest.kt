@@ -1,0 +1,79 @@
+package com.sec.enterprise
+
+import com.sec.domain.model.ActionSpec
+import com.sec.domain.port.ActionResult
+import com.sec.infrastructure.http.KtorActionDispatcher
+import com.sec.infrastructure.http.SsrfGuard
+import com.sec.infrastructure.security.TenantRateLimiter
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+class HardeningResilienceTest {
+
+    @Test
+    fun `Resilience4j CircuitBreaker opens after consecutive 503s and short-circuits further calls`() = runBlocking {
+        val httpCalls = AtomicInteger(0)
+        val mockClient = HttpClient(MockEngine {
+            httpCalls.incrementAndGet()
+            respond(
+                content = """{"error":"unavailable"}""",
+                status = HttpStatusCode.ServiceUnavailable,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        })
+
+        val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+        val dispatcher = KtorActionDispatcher(httpClient = mockClient, meterRegistry = registry)
+        val action = ActionSpec(method = "POST", url = "http://downstream.local:8080/pay", retries = 0)
+
+        repeat(5) {
+            val res = dispatcher.dispatch(action, UUID.randomUUID(), "idem-$it", null, JsonObject(emptyMap()))
+            assertTrue(res is ActionResult.Failure)
+        }
+        assertEquals(5, httpCalls.get())
+
+        // 6th call should be short-circuited by Resilience4j CircuitBreaker without hitting HTTP
+        val openRes = dispatcher.dispatch(action, UUID.randomUUID(), "idem-open", null, JsonObject(emptyMap()))
+        assertTrue(openRes is ActionResult.Failure)
+        assertTrue((openRes as ActionResult.Failure).errorMessage.contains("Circuit breaker OPEN"))
+        assertEquals(5, httpCalls.get())
+    }
+
+    @Test
+    fun `SsrfGuard blocks loopback, cloud metadata, and private IP ranges`() {
+        assertThrows<IllegalArgumentException> { SsrfGuard.validateWebhookUrl("http://127.0.0.1:8080/hook") }
+        assertThrows<IllegalArgumentException> { SsrfGuard.validateWebhookUrl("http://169.254.169.254/latest/meta-data") }
+        assertThrows<IllegalArgumentException> { SsrfGuard.validateWebhookUrl("http://10.0.0.5/internal") }
+        assertThrows<IllegalArgumentException> { SsrfGuard.validateWebhookUrl("http://localhost:8080/hook") }
+        assertThrows<IllegalArgumentException> { SsrfGuard.validateWebhookUrl("ftp://example.com/file") }
+
+        // Explicitly allowed in local/test mode
+        val uri = SsrfGuard.validateWebhookUrl("http://localhost:8080/hook", allowPrivateUrls = true)
+        assertEquals("localhost", uri.host)
+    }
+
+    @Test
+    fun `TenantRateLimiter enforces per-tenant quota via Resilience4j`() {
+        val limiter = TenantRateLimiter(limitForPeriod = 2)
+        assertTrue(limiter.tryAcquire("tenant-a"))
+        assertTrue(limiter.tryAcquire("tenant-a"))
+        assertFalse(limiter.tryAcquire("tenant-a"))
+        // Isolated per tenant
+        assertTrue(limiter.tryAcquire("tenant-b"))
+    }
+}

@@ -1,13 +1,17 @@
 package com.sec.infrastructure.worker
 
 import com.sec.domain.port.ExecutionRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 
 class RetentionWorker(
@@ -30,6 +34,8 @@ class RetentionWorker(
                     if (deleted > 0) {
                         logger.info("RetentionWorker purged {} expired terminal executions", deleted)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logger.error("Error in RetentionWorker: {}", e.message, e)
                 }
@@ -38,8 +44,11 @@ class RetentionWorker(
         }
     }
 
-    fun stop() {
-        job?.cancel()
+    fun stop(drainTimeoutMs: Long = 5_000L) {
+        val current = job
         job = null
+        if (current != null) {
+            runBlocking { withTimeoutOrNull(drainTimeoutMs) { current.cancelAndJoin() } }
+        }
     }
 }

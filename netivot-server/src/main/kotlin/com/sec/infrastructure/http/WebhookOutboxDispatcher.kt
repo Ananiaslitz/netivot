@@ -12,6 +12,7 @@ import io.ktor.http.isSuccess
 import io.opentelemetry.api.GlobalOpenTelemetry
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.TextMapSetter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -36,7 +37,8 @@ data class CloudEventEnvelope(
 class WebhookOutboxDispatcher(
     private val webhookUrl: String? = System.getenv("OUTBOX_WEBHOOK_URL")?.takeIf { it.isNotBlank() },
     private val httpClient: HttpClient = KtorActionDispatcher.defaultHttpClient(),
-    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
+    private val allowPrivateUrls: Boolean = (System.getenv("OUTBOX_ALLOW_PRIVATE_URLS")?.toBoolean() ?: false)
 ) : OutboxDispatcherPort {
 
     private val logger = LoggerFactory.getLogger(WebhookOutboxDispatcher::class.java)
@@ -48,6 +50,7 @@ class WebhookOutboxDispatcher(
             return true
         }
         return try {
+            SsrfGuard.validateWebhookUrl(url, allowPrivateUrls)
             val envelope = CloudEventEnvelope(
                 id = message.id.toString(),
                 type = "dev.netivot.saga.${message.eventType.name.lowercase()}",
@@ -71,6 +74,8 @@ class WebhookOutboxDispatcher(
                 }
             }
             response.status.isSuccess()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.warn("Failed to publish CloudEvent {} to {}: {}", message.id, url, e.message)
             false
