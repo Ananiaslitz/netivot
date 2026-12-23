@@ -1,0 +1,25 @@
+{{- if .Values.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ .Release.Name }}-netivot-kafka
+  labels:
+    app.kubernetes.io/name: netivot
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  scaleTargetRef:
+    name: {{ .Release.Name }}-netivot
+  pollingInterval: {{ .Values.keda.pollingInterval }}
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
+  minReplicaCount: {{ .Values.keda.minReplicaCount }}
+  maxReplicaCount: {{ .Values.keda.maxReplicaCount }}
+  triggers:
+    {{- range .Values.keda.topics }}
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ $.Values.keda.kafkaBootstrapServers | quote }}
+        consumerGroup: {{ $.Values.keda.consumerGroup | quote }}
+        topic: {{ . | quote }}
+        lagThreshold: {{ $.Values.keda.lagThreshold | quote }}
+    {{- end }}
+{{- end }}

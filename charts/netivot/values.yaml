@@ -41,3 +41,25 @@ env:
 database:
   url: "jdbc:postgresql://postgres:5432/netivot"
   existingSecret: "netivot-db-secret"
+
+networkPolicy:
+  enabled: true
+  postgresPort: 5432
+  kafkaPort: 9092
+  otelPort: 4317
+
+topologySpreadConstraints:
+  enabled: true
+
+keda:
+  enabled: false
+  minReplicaCount: 2
+  maxReplicaCount: 20
+  pollingInterval: 15
+  cooldownPeriod: 60
+  kafkaBootstrapServers: "kafka:9092"
+  consumerGroup: "netivot-ingress"
+  lagThreshold: "50"
+  topics:
+    - netivot.workflow.start
+    - netivot.workflow.resume

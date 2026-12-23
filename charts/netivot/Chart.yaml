@@ -11,3 +11,15 @@ keywords:
   - ktor
   - kotlin
   - postgresql
+  - kafka
+  - cncf
+home: https://github.com/Ananiaslitz/netivot
+sources:
+  - https://github.com/Ananiaslitz/netivot
+maintainers:
+  - name: Netivot Maintainers
+    url: https://github.com/Ananiaslitz/netivot
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: integration-delivery
+  artifacthub.io/prerelease: "false"
