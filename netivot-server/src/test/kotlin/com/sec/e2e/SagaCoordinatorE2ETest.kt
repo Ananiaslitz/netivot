@@ -914,5 +914,13 @@ class SagaCoordinatorE2ETest {
         val auditBody = auditResp.bodyAsText()
         assertTrue(auditBody.contains("FORCE_COMPENSATE"))
         assertTrue(auditBody.contains("REPLAY_OUTBOX_DLQ"))
+
+        val asyncApiSpec = client.get("/asyncapi.yaml")
+        assertEquals(HttpStatusCode.OK, asyncApiSpec.status)
+        assertTrue(asyncApiSpec.bodyAsText().contains("asyncapi: 3.0.0"))
+
+        val asyncApiHtml = client.get("/asyncapi")
+        assertEquals(HttpStatusCode.OK, asyncApiHtml.status)
+        assertTrue(asyncApiHtml.bodyAsText().contains("Netivot AsyncAPI Docs"))
     }
 }

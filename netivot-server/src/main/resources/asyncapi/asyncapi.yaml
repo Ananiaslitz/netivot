@@ -1,0 +1,127 @@
+asyncapi: 3.0.0
+info:
+  title: Netivot Event-Driven API
+  version: 1.0.0
+  description: >
+    AsyncAPI 3.0 specification for Netivot Saga Execution Coordinator Kafka ingress
+    and CloudEvents 1.0 Transactional Outbox topics.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+
+defaultContentType: application/json
+
+servers:
+  kafka:
+    host: kafka:9092
+    protocol: kafka
+    description: Primary Apache Kafka broker (KRaft)
+
+channels:
+  workflowStart:
+    address: netivot.workflow.start
+    description: Inbound trigger topic to start a new saga execution.
+    messages:
+      startCommand:
+        $ref: "#/components/messages/WorkflowStartMessage"
+
+  workflowResume:
+    address: netivot.workflow.resume
+    description: Inbound async reply topic to resume a WAITING_ASYNC saga execution.
+    messages:
+      resumeCommand:
+        $ref: "#/components/messages/WorkflowResumeMessage"
+
+  sagaEventsOutbox:
+    address: netivot.saga.events
+    description: Outbound CloudEvents 1.0 stream published by the Transactional Outbox relay.
+    messages:
+      sagaCloudEvent:
+        $ref: "#/components/messages/SagaCloudEvent"
+
+  workflowDlq:
+    address: netivot.workflow.start.dlq
+    description: Dead Letter Queue for deterministic poison pills and invalid Kafka ingress records.
+    messages:
+      dlqRecord:
+        $ref: "#/components/messages/DlqMessage"
+
+operations:
+  consumeStartWorkflow:
+    action: receive
+    channel:
+      $ref: "#/channels/workflowStart"
+    summary: Start a saga execution from Kafka
+  consumeResumeWorkflow:
+    action: receive
+    channel:
+      $ref: "#/channels/workflowResume"
+    summary: Resume a parked WAITING_ASYNC saga from Kafka
+  publishSagaOutboxEvent:
+    action: send
+    channel:
+      $ref: "#/channels/sagaEventsOutbox"
+    summary: Publish CloudEvents 1.0 lifecycle events from workflow_outbox
+
+components:
+  messages:
+    WorkflowStartMessage:
+      name: WorkflowStartMessage
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          x-workflow-name: { type: string }
+          x-tenant-id: { type: string }
+          x-idempotency-key: { type: string }
+          x-correlation-id: { type: string }
+          traceparent: { type: string }
+      payload:
+        type: object
+        required: [workflow]
+        properties:
+          workflow: { type: string }
+          tenant_id: { type: string, default: default }
+          idempotency_key: { type: string }
+          correlation_id: { type: string }
+          payload: { type: object }
+
+    WorkflowResumeMessage:
+      name: WorkflowResumeMessage
+      contentType: application/json
+      payload:
+        type: object
+        required: [correlation_id, event]
+        properties:
+          correlation_id: { type: string }
+          event: { type: string }
+          tenant_id: { type: string, default: default }
+          idempotency_key: { type: string }
+          data: { type: object }
+
+    SagaCloudEvent:
+      name: SagaCloudEvent
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [specversion, id, source, type, subject, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "urn:netivot:engine" }
+          type: { type: string, example: "dev.netivot.saga.workflow_started" }
+          subject: { type: string, description: "Execution UUID" }
+          time: { type: string, format: date-time }
+          datacontenttype: { type: string, const: "application/json" }
+          data: { type: object }
+
+    DlqMessage:
+      name: DlqMessage
+      headers:
+        type: object
+        properties:
+          x-error-class: { type: string }
+          x-error-message: { type: string }
+          x-original-topic: { type: string }
+          x-original-partition: { type: string }
+          x-original-offset: { type: string }
