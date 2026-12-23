@@ -25,6 +25,7 @@ val mockkVersion = "1.13.16"
 val testcontainersVersion = "1.20.4"
 val wiremockVersion = "3.13.3"
 val resilience4jVersion = "2.2.0"
+val kafkaVersion = "3.9.0"
 
 dependencies {
     implementation(project(":netivot-contracts"))
@@ -53,6 +54,9 @@ dependencies {
     implementation("io.github.resilience4j:resilience4j-kotlin:$resilience4jVersion")
     implementation("io.github.resilience4j:resilience4j-micrometer:$resilience4jVersion")
 
+    // Kafka Client
+    implementation("org.apache.kafka:kafka-clients:$kafkaVersion")
+
     // Database & Migrations
     implementation("org.postgresql:postgresql:$postgresVersion")
     implementation("com.zaxxer:HikariCP:$hikariVersion")
@@ -75,5 +79,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion")
     testImplementation("org.testcontainers:junit-jupiter:$testcontainersVersion")
     testImplementation("org.testcontainers:postgresql:$testcontainersVersion")
+    testImplementation("org.testcontainers:kafka:$testcontainersVersion")
     testImplementation("org.wiremock:wiremock:$wiremockVersion")
 }

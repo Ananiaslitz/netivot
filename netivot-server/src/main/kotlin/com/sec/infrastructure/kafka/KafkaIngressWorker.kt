@@ -1,0 +1,282 @@
+package com.sec.infrastructure.kafka
+
+import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
+import com.sec.application.usecase.StartWorkflowUseCase
+import com.sec.domain.model.ExecutionNotFoundException
+import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.TenantNotFoundException
+import com.sec.domain.model.TenantSuspendedException
+import com.sec.domain.model.WorkflowNotFoundException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.consumer.OffsetAndMetadata
+import org.apache.kafka.clients.producer.KafkaProducer
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.errors.WakeupException
+import org.apache.kafka.common.serialization.StringDeserializer
+import org.slf4j.LoggerFactory
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+import java.util.Properties
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+data class KafkaIngressConfig(
+    val bootstrapServers: String,
+    val groupId: String = "netivot-ingress",
+    val startTopics: List<String> = listOf("netivot.workflow.start"),
+    val resumeTopics: List<String> = listOf("netivot.workflow.resume"),
+    val dlqSuffix: String = ".dlq",
+    val pollTimeoutMs: Long = 200L,
+    val autoOffsetReset: String = "earliest"
+)
+
+class KafkaIngressWorker(
+    private val config: KafkaIngressConfig,
+    private val startWorkflowUseCase: StartWorkflowUseCase,
+    private val resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,
+    private val executionSemaphore: Semaphore? = null,
+    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val consumer: KafkaConsumer<String, String> = defaultConsumer(config),
+    private val dlqProducer: KafkaProducer<String, String> = KafkaOutboxDispatcher.defaultProducer(config.bootstrapServers)
+) {
+    private val logger = LoggerFactory.getLogger(KafkaIngressWorker::class.java)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val running = AtomicBoolean(false)
+    private var job: Job? = null
+
+    fun start() {
+        val allTopics = (config.startTopics + config.resumeTopics).distinct()
+        if (allTopics.isEmpty() || !running.compareAndSet(false, true)) return
+
+        logger.info(
+            "Starting KafkaIngressWorker groupId={} startTopics={} resumeTopics={}",
+            config.groupId, config.startTopics, config.resumeTopics
+        )
+        consumer.subscribe(allTopics)
+
+        job = scope.launch {
+            try {
+                while (isActive && running.get()) {
+                    handleBackpressure()
+                    val records = consumer.poll(Duration.ofMillis(config.pollTimeoutMs))
+                    if (records.isEmpty) continue
+
+                    val offsetsToCommit = HashMap<TopicPartition, OffsetAndMetadata>()
+                    for (record in records) {
+                        val processedOrDlq = processRecordSafely(record)
+                        if (processedOrDlq) {
+                            offsetsToCommit[TopicPartition(record.topic(), record.partition())] =
+                                OffsetAndMetadata(record.offset() + 1)
+                        } else {
+                            // Transient failure: stop batch here so we do not skip failed offset
+                            break
+                        }
+                    }
+
+                    if (offsetsToCommit.isNotEmpty()) {
+                        consumer.commitSync(offsetsToCommit)
+                    }
+                }
+            } catch (_: WakeupException) {
+                // Expected during graceful shutdown
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (running.get()) {
+                    logger.error("Fatal error in KafkaIngressWorker loop: {}", e.message, e)
+                }
+            } finally {
+                runCatching { consumer.close(Duration.ofSeconds(5)) }
+                runCatching { dlqProducer.close(Duration.ofSeconds(5)) }
+            }
+        }
+    }
+
+    private suspend fun handleBackpressure() {
+        val sem = executionSemaphore ?: return
+        var paused = false
+        while (running.get() && sem.availablePermits <= 0) {
+            val assigned = consumer.assignment()
+            if (assigned.isNotEmpty() && !paused) {
+                consumer.pause(assigned)
+                paused = true
+                logger.warn("Execution semaphore saturated; paused Kafka partitions={}", assigned)
+            }
+            consumer.poll(Duration.ZERO)
+            delay(50L)
+        }
+        if (paused) {
+            val pausedSet = consumer.paused()
+            if (pausedSet.isNotEmpty()) {
+                consumer.resume(pausedSet)
+                logger.info("Resumed Kafka partitions={} after capacity freed", pausedSet)
+            }
+        }
+    }
+
+    private suspend fun processRecordSafely(record: ConsumerRecord<String, String>): Boolean {
+        return try {
+            dispatchRecord(record)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isDeterministicFailure(e)) {
+                logger.warn(
+                    "Routing deterministic failure / poison pill from topic={} partition={} offset={} to DLQ: {}",
+                    record.topic(), record.partition(), record.offset(), e.message
+                )
+                sendToDlq(record, e)
+                true
+            } else {
+                logger.warn(
+                    "Transient failure processing topic={} partition={} offset={}; will retry without committing offset: {}",
+                    record.topic(), record.partition(), record.offset(), e.message
+                )
+                false
+            }
+        }
+    }
+
+    private suspend fun dispatchRecord(record: ConsumerRecord<String, String>) {
+        val root = json.parseToJsonElement(record.value()).jsonObject
+        val tenantId = header(record, "x-tenant-id")
+            ?: root["tenant_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            ?: "default"
+        val traceId = header(record, "traceparent")
+            ?: header(record, "x-trace-id")
+            ?: UUID.randomUUID().toString()
+        val idempotencyKey = header(record, "x-idempotency-key")
+            ?: header(record, "Idempotency-Key")
+            ?: root["idempotency_key"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            ?: "kafka:${record.topic()}:${record.partition()}:${record.offset()}"
+
+        when {
+            record.topic() in config.startTopics -> {
+                val workflowName = header(record, "x-workflow-name")
+                    ?: root["workflow"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Missing 'workflow' name in Kafka start message")
+                val correlationId = header(record, "x-correlation-id")
+                    ?: root["correlation_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: record.key()?.takeIf { it.isNotBlank() }
+                val payload = root["payload"]?.jsonObject ?: JsonObject(emptyMap())
+
+                startWorkflowUseCase.execute(
+                    workflowName = workflowName,
+                    idempotencyKey = idempotencyKey,
+                    correlationId = correlationId,
+                    initialPayload = payload,
+                    traceId = traceId,
+                    tenantId = tenantId
+                )
+            }
+            record.topic() in config.resumeTopics -> {
+                val correlationId = header(record, "x-correlation-id")
+                    ?: root["correlation_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: record.key()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Missing 'correlation_id' in Kafka resume message")
+                val event = root["event"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Missing 'event' in Kafka resume message")
+                val data = root["data"]?.jsonObject ?: JsonObject(emptyMap())
+
+                resumeAsyncWorkflowUseCase.execute(
+                    correlationId = correlationId,
+                    event = event,
+                    data = data,
+                    idempotencyKey = idempotencyKey,
+                    tenantId = tenantId
+                )
+            }
+            else -> throw IllegalArgumentException("Unmapped Kafka ingress topic '${record.topic()}'")
+        }
+    }
+
+    private suspend fun sendToDlq(record: ConsumerRecord<String, String>, error: Exception) {
+        val dlqTopic = "${record.topic()}${config.dlqSuffix}"
+        val dlqRecord = ProducerRecord(dlqTopic, record.key(), record.value()).apply {
+            record.headers().forEach { h -> headers().add(h.key(), h.value()) }
+            headers().add("x-error-class", (error::class.simpleName ?: "Exception").toByteArray(StandardCharsets.UTF_8))
+            headers().add("x-error-message", (error.message ?: "").take(512).toByteArray(StandardCharsets.UTF_8))
+            headers().add("x-original-topic", record.topic().toByteArray(StandardCharsets.UTF_8))
+            headers().add("x-original-partition", record.partition().toString().toByteArray(StandardCharsets.UTF_8))
+            headers().add("x-original-offset", record.offset().toString().toByteArray(StandardCharsets.UTF_8))
+        }
+        suspendCancellableCoroutine<Unit> { cont ->
+            dlqProducer.send(dlqRecord) { _, ex ->
+                if (ex != null) {
+                    if (cont.isActive) cont.resumeWithException(ex)
+                } else {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+        }
+    }
+
+    private fun isDeterministicFailure(e: Exception): Boolean = when (e) {
+        is IllegalArgumentException,
+        is IllegalStateException,
+        is SerializationException,
+        is WorkflowNotFoundException,
+        is ExecutionNotFoundException,
+        is InvalidExecutionStateException,
+        is TenantNotFoundException,
+        is TenantSuspendedException,
+        is SecurityException -> true
+        else -> false
+    }
+
+    private fun header(record: ConsumerRecord<String, String>, key: String): String? {
+        val h = record.headers().lastHeader(key) ?: return null
+        return String(h.value(), StandardCharsets.UTF_8).takeIf { it.isNotBlank() }
+    }
+
+    fun stop(drainTimeoutMs: Long = 5_000L) {
+        if (!running.compareAndSet(true, false)) return
+        logger.info("Stopping KafkaIngressWorker")
+        runCatching { consumer.wakeup() }
+        val current = job
+        job = null
+        if (current != null) {
+            runBlocking { withTimeoutOrNull(drainTimeoutMs) { current.cancelAndJoin() } }
+        }
+    }
+
+    companion object {
+        fun defaultConsumer(config: KafkaIngressConfig): KafkaConsumer<String, String> {
+            val props = Properties().apply {
+                put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers)
+                put(ConsumerConfig.GROUP_ID_CONFIG, config.groupId)
+                put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java.name)
+                put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java.name)
+                put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false")
+                put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, config.autoOffsetReset)
+                put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG, CooperativeStickyAssignor::class.java.name)
+            }
+            return KafkaConsumer(props)
+        }
+    }
+}

@@ -16,6 +16,10 @@ import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.OutboxDispatcherPort
 import com.sec.infrastructure.http.KtorActionDispatcher
 import com.sec.infrastructure.http.WebhookOutboxDispatcher
+import com.sec.infrastructure.kafka.CompositeOutboxDispatcher
+import com.sec.infrastructure.kafka.KafkaIngressConfig
+import com.sec.infrastructure.kafka.KafkaIngressWorker
+import com.sec.infrastructure.kafka.KafkaOutboxDispatcher
 import com.sec.infrastructure.metrics.MicrometerSagaMetrics
 import com.sec.infrastructure.persistence.DatabaseConfig
 import com.sec.infrastructure.persistence.FlywayConfig
@@ -93,7 +97,11 @@ data class AppSettings(
     val startRetentionWorker: Boolean = System.getenv("START_RETENTION_WORKER")?.toBooleanStrictOrNull() ?: false,
     val tenancyMode: TenancyMode = System.getenv("TENANCY_MODE")?.let { raw ->
         runCatching { TenancyMode.valueOf(raw.uppercase()) }.getOrNull()
-    } ?: TenancyMode.STRICT
+    } ?: TenancyMode.STRICT,
+    val kafkaBootstrapServers: String? = System.getenv("KAFKA_BOOTSTRAP_SERVERS")?.takeIf { it.isNotBlank() },
+    val kafkaOutboxTopic: String = System.getenv("KAFKA_OUTBOX_TOPIC")?.takeIf { it.isNotBlank() } ?: "netivot.saga.events",
+    val kafkaIngressEnabled: Boolean = System.getenv("KAFKA_INGRESS_ENABLED")?.toBooleanStrictOrNull() ?: (System.getenv("KAFKA_BOOTSTRAP_SERVERS")?.isNotBlank() == true),
+    val kafkaIngressConfig: KafkaIngressConfig? = null
 )
 
 fun main() {
@@ -160,7 +168,15 @@ fun Application.secModule(
     }
 
     val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson, meterRegistry = prometheusRegistry)
-    val outboxDispatcher = customOutboxDispatcher ?: WebhookOutboxDispatcher(json = appJson)
+    val outboxDispatcher = customOutboxDispatcher ?: run {
+        val dispatchers = buildList<com.sec.domain.port.OutboxDispatcherPort> {
+            add(WebhookOutboxDispatcher(json = appJson))
+            if (settings.kafkaBootstrapServers != null) {
+                add(KafkaOutboxDispatcher(settings.kafkaBootstrapServers, settings.kafkaOutboxTopic, appJson))
+            }
+        }
+        if (dispatchers.size == 1) dispatchers.first() else CompositeOutboxDispatcher(dispatchers)
+    }
 
     val compensationEngine = CompensationEngine(executionRepository, actionDispatcher, sagaMetrics)
     val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine, sagaMetrics)
@@ -178,17 +194,24 @@ fun Application.secModule(
     val reaperWorker = ReaperWorker(processStuckExecutionsUseCase, settings.reaperPollIntervalMs, settings.reaperStaleThresholdMs)
     val outboxWorker = OutboxPublisherWorker(outboxRepository, outboxDispatcher, settings.outboxPollIntervalMs)
     val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays)
+    val kafkaIngressWorker = if (settings.kafkaIngressEnabled && (settings.kafkaIngressConfig != null || settings.kafkaBootstrapServers != null)) {
+        val cfg = settings.kafkaIngressConfig ?: KafkaIngressConfig(bootstrapServers = settings.kafkaBootstrapServers!!)
+        KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionSemaphore, appJson)
+    } else null
 
     if (settings.startTimeoutWorker) monitor.subscribe(ApplicationStarted) { timeoutWorker.start() }
     if (settings.startReaperWorker) monitor.subscribe(ApplicationStarted) { reaperWorker.start() }
     if (settings.startOutboxWorker) monitor.subscribe(ApplicationStarted) { outboxWorker.start() }
     if (settings.startRetentionWorker) monitor.subscribe(ApplicationStarted) { retentionWorker.start() }
+    if (kafkaIngressWorker != null) monitor.subscribe(ApplicationStarted) { kafkaIngressWorker.start() }
 
     monitor.subscribe(ApplicationStopping) {
         timeoutWorker.stop()
         reaperWorker.stop()
         outboxWorker.stop()
         retentionWorker.stop()
+        kafkaIngressWorker?.stop()
+        if (outboxDispatcher is AutoCloseable) runCatching { outboxDispatcher.close() }
         runCatching { otelSdk?.shutdown() }
     }
 
