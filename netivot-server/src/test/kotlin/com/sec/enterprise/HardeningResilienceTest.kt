@@ -4,6 +4,7 @@ import com.sec.domain.model.ActionSpec
 import com.sec.domain.port.ActionResult
 import com.sec.infrastructure.http.KtorActionDispatcher
 import com.sec.infrastructure.http.SsrfGuard
+import com.sec.infrastructure.kafka.KafkaSecurityConfig
 import com.sec.infrastructure.security.TenantRateLimiter
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -65,6 +66,23 @@ class HardeningResilienceTest {
         // Explicitly allowed in local/test mode
         val uri = SsrfGuard.validateWebhookUrl("http://localhost:8080/hook", allowPrivateUrls = true)
         assertEquals("localhost", uri.host)
+    }
+
+    @Test
+    fun `KafkaSecurityConfig applies SASL_SSL and keystore properties from env`() {
+        val env = mapOf(
+            "KAFKA_SECURITY_PROTOCOL" to "SASL_SSL",
+            "KAFKA_SASL_MECHANISM" to "SCRAM-SHA-512",
+            "KAFKA_SASL_JAAS_CONFIG" to "org.apache.kafka.common.security.scram.ScramLoginModule required;",
+            "KAFKA_SSL_TRUSTSTORE_LOCATION" to "/etc/kafka/truststore.jks",
+            "KAFKA_SSL_TRUSTSTORE_PASSWORD" to "changeit"
+        )
+        val props = java.util.Properties()
+        KafkaSecurityConfig.fromEnv { env[it] }.applyTo(props)
+        assertEquals("SASL_SSL", props["security.protocol"])
+        assertEquals("SCRAM-SHA-512", props["sasl.mechanism"])
+        assertEquals("/etc/kafka/truststore.jks", props["ssl.truststore.location"])
+        assertFalse(props.containsKey("ssl.keystore.location"))
     }
 
     @Test

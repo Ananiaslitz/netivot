@@ -7,6 +7,11 @@ import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.model.TenantNotFoundException
 import com.sec.domain.model.TenantSuspendedException
 import com.sec.domain.model.WorkflowNotFoundException
+import io.opentelemetry.api.GlobalOpenTelemetry
+import io.opentelemetry.api.trace.SpanKind
+import io.opentelemetry.api.trace.StatusCode
+import io.opentelemetry.context.Context
+import io.opentelemetry.context.propagation.TextMapGetter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -139,12 +144,31 @@ class KafkaIngressWorker(
     }
 
     private suspend fun processRecordSafely(record: ConsumerRecord<String, String>): Boolean {
+        val parentCtx = GlobalOpenTelemetry.getPropagators().textMapPropagator.extract(
+            Context.root(),
+            record,
+            KAFKA_TEXT_MAP_GETTER
+        )
+        val span = GlobalOpenTelemetry.getTracer("com.sec.kafka")
+            .spanBuilder("kafka.consume.${record.topic()}")
+            .setParent(parentCtx)
+            .setSpanKind(SpanKind.CONSUMER)
+            .setAttribute("messaging.system", "kafka")
+            .setAttribute("messaging.destination.name", record.topic())
+            .setAttribute("messaging.kafka.destination.partition", record.partition().toLong())
+            .setAttribute("messaging.kafka.message.offset", record.offset())
+            .startSpan()
+
         return try {
-            dispatchRecord(record)
+            span.makeCurrent().use {
+                dispatchRecord(record)
+            }
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            span.recordException(e)
+            span.setStatus(StatusCode.ERROR, e.message ?: "Kafka ingress error")
             if (isDeterministicFailure(e)) {
                 logger.warn(
                     "Routing deterministic failure / poison pill from topic={} partition={} offset={} to DLQ: {}",
@@ -159,6 +183,8 @@ class KafkaIngressWorker(
                 )
                 false
             }
+        } finally {
+            span.end()
         }
     }
 
@@ -266,7 +292,20 @@ class KafkaIngressWorker(
     }
 
     companion object {
-        fun defaultConsumer(config: KafkaIngressConfig): KafkaConsumer<String, String> {
+        private val KAFKA_TEXT_MAP_GETTER = object : TextMapGetter<ConsumerRecord<String, String>> {
+            override fun keys(carrier: ConsumerRecord<String, String>): Iterable<String> =
+                carrier.headers().map { it.key() }
+
+            override fun get(carrier: ConsumerRecord<String, String>?, key: String): String? {
+                val h = carrier?.headers()?.lastHeader(key) ?: return null
+                return String(h.value(), StandardCharsets.UTF_8)
+            }
+        }
+
+        fun defaultConsumer(
+            config: KafkaIngressConfig,
+            securityConfig: KafkaSecurityConfig = KafkaSecurityConfig.fromEnv()
+        ): KafkaConsumer<String, String> {
             val props = Properties().apply {
                 put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, config.bootstrapServers)
                 put(ConsumerConfig.GROUP_ID_CONFIG, config.groupId)
@@ -275,6 +314,7 @@ class KafkaIngressWorker(
                 put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false")
                 put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, config.autoOffsetReset)
                 put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG, CooperativeStickyAssignor::class.java.name)
+                securityConfig.applyTo(this)
             }
             return KafkaConsumer(props)
         }

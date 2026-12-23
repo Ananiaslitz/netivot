@@ -79,7 +79,10 @@ class KafkaOutboxDispatcher(
     }
 
     companion object {
-        fun defaultProducer(bootstrapServers: String): KafkaProducer<String, String> {
+        fun defaultProducer(
+            bootstrapServers: String,
+            securityConfig: KafkaSecurityConfig = KafkaSecurityConfig.fromEnv()
+        ): KafkaProducer<String, String> {
             val props = Properties().apply {
                 put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
                 put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer::class.java.name)
@@ -88,6 +91,7 @@ class KafkaOutboxDispatcher(
                 put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true")
                 put(ProducerConfig.RETRIES_CONFIG, "3")
                 put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, "5")
+                securityConfig.applyTo(this)
             }
             return KafkaProducer(props)
         }
