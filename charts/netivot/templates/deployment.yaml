@@ -45,6 +45,12 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.spiffe.enabled }}
+        - name: spire-agent-socket
+          csi:
+            driver: csi.spiffe.io
+            readOnly: true
+        {{- end }}
       containers:
         - name: netivot
           securityContext:
@@ -55,6 +61,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.spiffe.enabled }}
+            - name: spire-agent-socket
+              mountPath: {{ .Values.spiffe.socketPath }}
+              readOnly: true
+            {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:

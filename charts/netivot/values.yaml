@@ -63,3 +63,7 @@ keda:
   topics:
     - netivot.workflow.start
     - netivot.workflow.resume
+
+spiffe:
+  enabled: false
+  socketPath: /run/spire/sockets

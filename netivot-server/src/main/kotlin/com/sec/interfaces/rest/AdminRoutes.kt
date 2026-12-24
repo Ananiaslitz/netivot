@@ -8,6 +8,8 @@ import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.AuditEntry
 import com.sec.domain.port.AuditLogRepository
 import com.sec.domain.port.DefinitionRepository
+import com.sec.domain.port.PolicyEvaluatorPort
+import com.sec.domain.port.PolicyInput
 import com.sec.infrastructure.security.AuthPrincipalKey
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,7 +63,8 @@ fun Route.adminRoutes(
     adminOperationsUseCase: AdminOperationsUseCase,
     definitionRepository: DefinitionRepository,
     json: Json = Json { ignoreUnknownKeys = true },
-    auditLogRepository: AuditLogRepository? = null
+    auditLogRepository: AuditLogRepository? = null,
+    policyEvaluator: PolicyEvaluatorPort? = null
 ) {
     route("/v1/admin") {
         get("/stats") {
@@ -97,6 +100,18 @@ fun Route.adminRoutes(
             val executionId = parseUuid(call.parameters["executionId"])
             val principal = call.attributes.getOrNull(AuthPrincipalKey)
             val tenantId = principal?.tenantId
+            if (policyEvaluator != null) {
+                val decision = policyEvaluator.evaluate(
+                    PolicyInput(
+                        actor = principal?.subject ?: "anonymous",
+                        tenantId = tenantId ?: "default",
+                        action = "FORCE_COMPENSATE",
+                        resource = "execution:$executionId",
+                        roles = principal?.roles?.map { it.name }?.toSet() ?: emptySet()
+                    )
+                )
+                if (!decision.allowed) throw SecurityException(decision.reason ?: "Policy denied")
+            }
             val raw = call.receiveText()
             val req = if (raw.isBlank()) ForceCompensateRequest() else json.decodeFromString(ForceCompensateRequest.serializer(), raw)
             val updated = adminOperationsUseCase.forceCompensate(executionId, req.reason, tenantId)

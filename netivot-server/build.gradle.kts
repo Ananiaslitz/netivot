@@ -26,6 +26,8 @@ val testcontainersVersion = "1.20.4"
 val wiremockVersion = "3.13.3"
 val resilience4jVersion = "2.2.0"
 val kafkaVersion = "3.9.0"
+val openFeatureVersion = "1.15.1"
+val grpcVersion = "1.68.1"
 
 dependencies {
     implementation(project(":netivot-contracts"))
@@ -56,6 +58,12 @@ dependencies {
 
     // Kafka Client
     implementation("org.apache.kafka:kafka-clients:$kafkaVersion")
+
+    // CNCF OpenFeature & gRPC
+    implementation("dev.openfeature:sdk:$openFeatureVersion")
+    implementation("io.grpc:grpc-netty-shaded:$grpcVersion")
+    implementation("io.grpc:grpc-protobuf:$grpcVersion")
+    implementation("io.grpc:grpc-services:$grpcVersion")
 
     // Database & Migrations
     implementation("org.postgresql:postgresql:$postgresVersion")
