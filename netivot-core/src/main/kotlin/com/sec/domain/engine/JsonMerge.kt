@@ -44,6 +44,7 @@ object JsonMerge {
                 // Fast-fail before unbounded allocation on maliciously large overlay lists
                 val currentObj = toJsonObject(mutable)
                 validateLimits(currentObj, maxBytes, maxDepth)
+                runningBytes = estimateJsonBytes(currentObj, 0, maxDepth)
             }
             mergeIntoMutable(mutable, overlay, 0, maxDepth)
         }

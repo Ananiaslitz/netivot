@@ -86,9 +86,23 @@ class CompensationEngine(
             when (
                 val result = coroutineScope {
                     val heartbeatJob = launch {
+                        var consecutiveErrors = 0
                         while (isActive) {
                             delay(leaseHeartbeatIntervalMs)
-                            val ok = runCatching { executionRepository.renewLease(current.id, current.version) }.getOrDefault(true)
+                            val ok = try {
+                                val renewed = executionRepository.renewLease(current.id, current.version)
+                                consecutiveErrors = 0
+                                renewed
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                consecutiveErrors++
+                                logger.warn(
+                                    "Compensation lease renewal failed ({}/2) for executionId={}: {}",
+                                    consecutiveErrors, current.id, e.message
+                                )
+                                consecutiveErrors < 2
+                            }
                             if (!ok) {
                                 throw OptimisticLockException("Lease lost during compensation for executionId=${current.id} version=${current.version}")
                             }

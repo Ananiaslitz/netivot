@@ -271,9 +271,23 @@ class SagaEngine(
     ): Execution? {
         val results = coroutineScope {
             val heartbeatJob = launch {
+                var consecutiveErrors = 0
                 while (isActive) {
                     delay(leaseHeartbeatIntervalMs)
-                    val ok = runCatching { executionRepository.renewLease(execution.id, execution.version) }.getOrDefault(true)
+                    val ok = try {
+                        val renewed = executionRepository.renewLease(execution.id, execution.version)
+                        consecutiveErrors = 0
+                        renewed
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        consecutiveErrors++
+                        logger.warn(
+                            "Lease renewal failed ({}/2) for executionId={}: {}",
+                            consecutiveErrors, execution.id, e.message
+                        )
+                        consecutiveErrors < 2
+                    }
                     if (!ok) {
                         throw OptimisticLockException("Lease lost during step for executionId=${execution.id}")
                     }
@@ -368,9 +382,23 @@ class SagaEngine(
         val startMs = System.currentTimeMillis()
         val result = coroutineScope {
             val heartbeatJob = launch {
+                var consecutiveErrors = 0
                 while (isActive) {
                     delay(leaseHeartbeatIntervalMs)
-                    val ok = runCatching { executionRepository.renewLease(execution.id, execution.version) }.getOrDefault(true)
+                    val ok = try {
+                        val renewed = executionRepository.renewLease(execution.id, execution.version)
+                        consecutiveErrors = 0
+                        renewed
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        consecutiveErrors++
+                        logger.warn(
+                            "Lease renewal failed ({}/2) for executionId={}: {}",
+                            consecutiveErrors, execution.id, e.message
+                        )
+                        consecutiveErrors < 2
+                    }
                     if (!ok) {
                         throw OptimisticLockException("Lease lost during step for executionId=${execution.id}")
                     }
