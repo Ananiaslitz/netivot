@@ -8,7 +8,7 @@ import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.StateNode
 import com.sec.domain.model.StateType
-import com.sec.domain.model.TransitionRule
+import com.sec.domain.model.Transition
 import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowDefinition
 import com.sec.domain.port.ActionDispatcherPort
@@ -38,10 +38,12 @@ class SagaHeartbeatAndMergeTest {
                 type = StateType.TASK,
                 action = ActionSpec(url = "http://localhost/step1"),
                 compensation = ActionSpec(url = "http://localhost/comp1"),
-                transitions = listOf(TransitionRule(condition = null, target = "DONE"))
+                transitions = listOf(Transition(condition = null, target = "DONE"))
             ),
-            "DONE" to StateNode(name = "DONE", type = StateType.END, endStatus = ExecutionStatus.COMPLETED)
-        )
+            "DONE" to StateNode(name = "DONE", type = StateType.END, terminalStatus = ExecutionStatus.COMPLETED)
+        ),
+        checksumSha256 = "test",
+        rawYaml = ""
     )
 
     private fun sampleExec(status: ExecutionStatus = ExecutionStatus.RUNNING) = Execution(

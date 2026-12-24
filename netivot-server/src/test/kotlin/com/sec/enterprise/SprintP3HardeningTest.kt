@@ -141,7 +141,9 @@ class SprintP3HardeningTest {
             override suspend fun save(definition: WorkflowDefinition) {}
             override suspend fun findLatest(name: String) = WorkflowDefinition(
                 name = "wf", version = "1.0.0", initialState = "DONE",
-                states = mapOf("DONE" to StateNode("DONE", StateType.END, endStatus = ExecutionStatus.COMPLETED))
+                states = mapOf("DONE" to StateNode("DONE", StateType.END, terminalStatus = ExecutionStatus.COMPLETED)),
+                checksumSha256 = "test",
+                rawYaml = ""
             )
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
             override suspend fun listLatest() = listOf(findLatest("wf"))
