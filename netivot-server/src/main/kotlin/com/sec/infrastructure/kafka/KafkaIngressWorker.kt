@@ -229,13 +229,26 @@ class KafkaIngressWorker(
                     ?: throw IllegalArgumentException("Missing 'event' in Kafka resume message")
                 val data = root["data"]?.jsonObject ?: JsonObject(emptyMap())
 
-                resumeAsyncWorkflowUseCase.execute(
-                    correlationId = correlationId,
-                    event = event,
-                    data = data,
-                    idempotencyKey = idempotencyKey,
-                    tenantId = tenantId
-                )
+                val backoffs = longArrayOf(100L, 250L, 500L)
+                var attempt = 0
+                while (true) {
+                    try {
+                        resumeAsyncWorkflowUseCase.execute(
+                            correlationId = correlationId,
+                            event = event,
+                            data = data,
+                            idempotencyKey = idempotencyKey,
+                            tenantId = tenantId
+                        )
+                        break
+                    } catch (e: InvalidExecutionStateException) {
+                        if (e.message?.contains("RUNNING") == true && attempt < backoffs.size) {
+                            delay(backoffs[attempt++])
+                        } else {
+                            throw e
+                        }
+                    }
+                }
             }
             else -> throw IllegalArgumentException("Unmapped Kafka ingress topic '${record.topic()}'")
         }

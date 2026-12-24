@@ -89,7 +89,8 @@ class KafkaOutboxDispatcher(
                 put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer::class.java.name)
                 put(ProducerConfig.ACKS_CONFIG, "all")
                 put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true")
-                put(ProducerConfig.RETRIES_CONFIG, "3")
+                put(ProducerConfig.RETRIES_CONFIG, Int.MAX_VALUE.toString())
+                put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, "30000")
                 put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, "5")
                 securityConfig.applyTo(this)
             }
