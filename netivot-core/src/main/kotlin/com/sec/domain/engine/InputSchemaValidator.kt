@@ -10,8 +10,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 object InputSchemaValidator {
+    private const val DEFAULT_PATTERN_MAX_LENGTH = 4096
+    private const val MAX_REGEX_CACHE_SIZE = 512
+    private val regexCache = ConcurrentHashMap<String, Regex>()
+
+    private fun compiledRegex(pattern: String): Regex {
+        regexCache[pattern]?.let { return it }
+        if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
+            regexCache.clear()
+        }
+        return regexCache.computeIfAbsent(pattern) { Regex(it) }
+    }
 
     fun validate(payload: JsonObject, schema: InputSchema?) {
         if (schema == null) return
@@ -42,7 +54,11 @@ object InputSchemaValidator {
                     require(str.length <= it) { "Input validation failed: field '$field' length must be <= $it" }
                 }
                 schema.pattern?.let { pat ->
-                    require(Regex(pat).matches(str)) {
+                    val effectiveMaxLen = schema.maxLength ?: DEFAULT_PATTERN_MAX_LENGTH
+                    require(str.length <= effectiveMaxLen) {
+                        "Input validation failed: field '$field' length (${str.length}) exceeds pattern max ($effectiveMaxLen)"
+                    }
+                    require(compiledRegex(pat).matches(str)) {
                         "Input validation failed: field '$field' does not match pattern '$pat'"
                     }
                 }

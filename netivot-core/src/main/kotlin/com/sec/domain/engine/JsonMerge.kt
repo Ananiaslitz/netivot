@@ -34,15 +34,60 @@ object JsonMerge {
         maxBytes: Int = DEFAULT_MAX_BYTES,
         maxDepth: Int = DEFAULT_MAX_DEPTH
     ): JsonObject {
-        var current = base
+        if (overlays.all { it.isEmpty() }) return base
+        val mutable = toMutableMap(base, 0, maxDepth)
+        var runningBytes = estimateJsonBytes(base)
         for (overlay in overlays) {
             if (overlay.isEmpty()) continue
-            current = if (current.isEmpty()) overlay else deepMerge(current, overlay, 0, maxDepth)
+            runningBytes += estimateJsonBytes(overlay)
+            if (runningBytes > maxBytes * 2) {
+                // Fast-fail before unbounded allocation on maliciously large overlay lists
+                val currentObj = toJsonObject(mutable)
+                validateLimits(currentObj, maxBytes, maxDepth)
+            }
+            mergeIntoMutable(mutable, overlay, 0, maxDepth)
         }
-        if (current !== base) {
-            validateLimits(current, maxBytes, maxDepth)
+        val result = toJsonObject(mutable)
+        validateLimits(result, maxBytes, maxDepth)
+        return result
+    }
+
+    private fun toMutableMap(obj: JsonObject, depth: Int, maxDepth: Int): LinkedHashMap<String, Any> {
+        if (depth > maxDepth) {
+            throw WorkflowValidationException("JSON merge depth exceeded limit ($maxDepth)")
         }
-        return current
+        val map = LinkedHashMap<String, Any>(obj.size)
+        obj.forEach { (k, v) ->
+            map[k] = if (v is JsonObject) toMutableMap(v, depth + 1, maxDepth) else v
+        }
+        return map
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun mergeIntoMutable(target: LinkedHashMap<String, Any>, overlay: JsonObject, depth: Int, maxDepth: Int) {
+        if (depth > maxDepth) {
+            throw WorkflowValidationException("JSON merge depth exceeded limit ($maxDepth)")
+        }
+        overlay.forEach { (k, v) ->
+            val existing = target[k]
+            if (existing is LinkedHashMap<*, *> && v is JsonObject) {
+                mergeIntoMutable(existing as LinkedHashMap<String, Any>, v, depth + 1, maxDepth)
+            } else if (v is JsonObject) {
+                target[k] = toMutableMap(v, depth + 1, maxDepth)
+            } else {
+                target[k] = v
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun toJsonObject(map: Map<String, Any>): JsonObject = buildJsonObject {
+        map.forEach { (k, v) ->
+            when (v) {
+                is Map<*, *> -> put(k, toJsonObject(v as Map<String, Any>))
+                is JsonElement -> put(k, v)
+            }
+        }
     }
 
     private fun deepMerge(base: JsonObject, overlay: JsonObject, depth: Int, maxDepth: Int): JsonObject {

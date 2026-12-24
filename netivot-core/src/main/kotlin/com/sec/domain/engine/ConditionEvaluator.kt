@@ -98,12 +98,12 @@ class ConditionEvaluator(
         }
         val ast = compiler.compile(expression).ast
         val program = runtime.createProgram(ast)
-        val existing = fastCache.putIfAbsent(expression, program)
-        if (existing == null) {
-            synchronized(lruOrder) { lruOrder[expression] = true }
-            return program
+        return synchronized(lruOrder) {
+            fastCache[expression]?.let { return@synchronized it }
+            fastCache[expression] = program
+            lruOrder[expression] = true
+            program
         }
-        return existing
     }
 
     private class LazyJsonMap(private val obj: JsonObject) : AbstractMap<String, Any?>() {

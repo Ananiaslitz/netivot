@@ -56,9 +56,15 @@ class StartWorkflowUseCase(
 
         InputSchemaValidator.validate(initialPayload, definition.inputSchema)
 
+        val sanitizedPayload = if (initialPayload.containsKey("_flags") || initialPayload.containsKey("_flag_variants")) {
+            JsonObject(initialPayload.filterKeys { it != "_flags" && it != "_flag_variants" })
+        } else {
+            initialPayload
+        }
+
         val now = Instant.now()
         val executionId = UuidV7.generate()
-        val detailedFlags = featureFlagUseCase?.resolveFlagsDetailed(validatedTenant, resolvedCorrelationId, initialPayload).orEmpty()
+        val detailedFlags = featureFlagUseCase?.resolveFlagsDetailed(validatedTenant, resolvedCorrelationId, sanitizedPayload).orEmpty()
         val effectivePayload = if (detailedFlags.isNotEmpty()) {
             val flagsObj = JsonObject(detailedFlags.mapValues { it.value.value })
             val variantsMap = detailedFlags.mapNotNull { (k, res) ->
@@ -71,9 +77,9 @@ class StartWorkflowUseCase(
                 put("_flags", flagsObj)
                 if (variantsMap.isNotEmpty()) put("_flag_variants", JsonObject(variantsMap))
             }
-            JsonObject(initialPayload + extra)
+            JsonObject(sanitizedPayload + extra)
         } else {
-            initialPayload
+            sanitizedPayload
         }
 
         val execution = Execution(
