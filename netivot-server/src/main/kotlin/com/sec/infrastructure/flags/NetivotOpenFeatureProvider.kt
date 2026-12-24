@@ -8,9 +8,11 @@ import dev.openfeature.sdk.ProviderEvaluation
 import dev.openfeature.sdk.Reason
 import dev.openfeature.sdk.Structure
 import dev.openfeature.sdk.Value
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -36,7 +38,12 @@ class NetivotOpenFeatureProvider(
     )
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedEntry>()
+    private val inFlightRefreshes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun close() {
+        refreshScope.cancel()
+    }
 
     private fun resolveCached(
         tenantId: String,
@@ -44,23 +51,38 @@ class NetivotOpenFeatureProvider(
         payload: JsonObject
     ): Map<String, com.sec.domain.model.FlagEvaluationResult> {
         val now = System.currentTimeMillis()
-        val cacheKey = "$tenantId:$corrId"
+        val cacheKey = "$tenantId:$corrId:${payload.hashCode()}"
         val existing = cache[cacheKey]
         if (existing != null) {
-            if (now >= existing.expiresAtMs) {
+            if (now >= existing.expiresAtMs && inFlightRefreshes.add(cacheKey)) {
                 refreshScope.launch {
-                    runCatching {
+                    try {
                         val fresh = featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload)
                         cache[cacheKey] = CachedEntry(fresh, System.currentTimeMillis() + cacheTtlMs)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Keep serving stale entry on transient refresh failure
+                    } finally {
+                        inFlightRefreshes.remove(cacheKey)
                     }
                 }
             }
             return existing.flags
         }
         val loaded = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }
-        if (cache.size >= 2048) cache.clear()
+        if (cache.size >= MAX_CACHE_ENTRIES) {
+            cache.entries.removeIf { it.value.expiresAtMs <= now }
+            if (cache.size >= MAX_CACHE_ENTRIES) {
+                cache.keys.firstOrNull()?.let { cache.remove(it) }
+            }
+        }
         cache[cacheKey] = CachedEntry(loaded, now + cacheTtlMs)
         return loaded
+    }
+
+    companion object {
+        private const val MAX_CACHE_ENTRIES = 2048
     }
 
     override fun getMetadata(): Metadata = Metadata { "Netivot Deterministic Feature Flag Provider" }
@@ -163,7 +185,7 @@ class NetivotOpenFeatureProvider(
     private fun mapReason(reason: String): String = when (reason.uppercase()) {
         "TENANT_OVERRIDE" -> Reason.STATIC.name
         "RULE_MATCH" -> Reason.TARGETING_MATCH.name
-        "VARIANT_BUCKET", "PERCENTAGE_ROLLOUT" -> Reason.SPLIT.name
+        "VARIANT_BUCKET", "PERCENTAGE_ROLLOUT", "PERCENTAGE_MATCH" -> Reason.SPLIT.name
         else -> Reason.DEFAULT.name
     }
 

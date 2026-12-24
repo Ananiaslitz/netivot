@@ -27,9 +27,13 @@ fun Route.executionQueryRoutes(
             val execution = executionRepository.findById(executionId)
                 ?: throw ExecutionNotFoundException("Execution '$executionId' not found")
 
-            val requestedTenant = call.attributes.getOrNull(AuthPrincipalKey)?.tenantId
-                ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
-            if (requestedTenant != null && execution.tenantId != requestedTenant) {
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch: token tenant '${principal.tenantId}' does not match X-Tenant-Id '$headerTenant'")
+            }
+            val requestedTenant = principal?.tenantId ?: headerTenant ?: "default"
+            if (execution.tenantId != requestedTenant) {
                 throw ExecutionNotFoundException("Execution '$executionId' not found")
             }
 

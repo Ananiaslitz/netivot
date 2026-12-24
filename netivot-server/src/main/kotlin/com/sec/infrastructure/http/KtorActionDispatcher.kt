@@ -16,6 +16,7 @@ import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.request
@@ -164,6 +165,10 @@ class KtorActionDispatcher(
     ): ActionResult = withTimeout(action.timeoutMs) {
         val response = httpClient.request(action.url) {
             method = HttpMethod.parse(action.method)
+            timeout {
+                requestTimeoutMillis = action.timeoutMs
+                socketTimeoutMillis = action.timeoutMs
+            }
             contentType(ContentType.Application.Json)
             header("Idempotency-Key", idempotencyKey)
             header("X-Execution-Id", executionId.toString())
