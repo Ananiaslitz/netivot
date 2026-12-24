@@ -27,7 +27,7 @@ interface ExecutionRepository {
         idempotencyKey: String?
     ): Execution? = updateAndAppendEvent(execution, stateName, EventType.ASYNC_RESUMED, payload)
     suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean = false
-    suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean
+    suspend fun renewLease(executionId: UUID, expectedVersion: Long): Boolean = false
     suspend fun claimExpiredExecutions(limit: Int = 50): List<Execution>
     suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int = 50): List<Execution>
     suspend fun listExecutions(

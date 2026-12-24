@@ -311,18 +311,19 @@ class PostgresExecutionRepository(
         }
     }
 
-    override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
+    override suspend fun renewLease(executionId: UUID, expectedVersion: Long): Boolean {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
                 conn.prepareStatement(
                     """
-                    INSERT INTO resume_idempotency (idempotency_key, execution_id)
-                    VALUES (?, ?)
-                    ON CONFLICT (idempotency_key) DO NOTHING
+                    UPDATE workflow_executions
+                    SET updated_at = ?
+                    WHERE id = ? AND version = ? AND status IN ('RUNNING', 'COMPENSATING')
                     """.trimIndent()
                 ).use { ps ->
-                    ps.setString(1, idempotencyKey)
+                    ps.setTimestamp(1, Timestamp.from(Instant.now()))
                     ps.setObject(2, executionId)
+                    ps.setLong(3, expectedVersion)
                     ps.executeUpdate() > 0
                 }
             }
@@ -364,6 +365,23 @@ class PostgresExecutionRepository(
                         for (exec in claimed) {
                             ps.setTimestamp(1, Timestamp.from(now))
                             ps.setObject(2, exec.id)
+                            ps.addBatch()
+                        }
+                        ps.executeBatch()
+                    }
+                    conn.prepareStatement(
+                        """
+                        INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
+                        SELECT ?, ?, COALESCE((SELECT MAX(sequence_num) FROM workflow_events WHERE execution_id = ?), 0) + 1,
+                               ?, 'TIMED_OUT', '{"reason":"async_wait_expired"}'::jsonb, ?
+                        """.trimIndent()
+                    ).use { ps ->
+                        for (exec in claimed) {
+                            ps.setObject(1, UuidV7.generate())
+                            ps.setObject(2, exec.id)
+                            ps.setObject(3, exec.id)
+                            ps.setString(4, exec.currentState)
+                            ps.setTimestamp(5, Timestamp.from(now))
                             ps.addBatch()
                         }
                         ps.executeBatch()

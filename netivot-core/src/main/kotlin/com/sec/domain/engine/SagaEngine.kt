@@ -16,6 +16,9 @@ import com.sec.domain.port.SagaMetricsPort
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -27,7 +30,8 @@ class SagaEngine(
     private val actionDispatcher: ActionDispatcherPort,
     private val conditionEvaluator: ConditionEvaluator,
     private val compensationEngine: CompensationEngine,
-    private val metrics: SagaMetricsPort = NoOpSagaMetrics
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics,
+    private val leaseHeartbeatIntervalMs: Long = 20_000L
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 
@@ -348,14 +352,26 @@ class SagaEngine(
 
         val idempotencyKey = "${execution.id}:${node.name}:v${execution.version}"
         val startMs = System.currentTimeMillis()
-        val result = actionDispatcher.dispatch(
-            action = action,
-            executionId = execution.id,
-            idempotencyKey = idempotencyKey,
-            traceId = execution.traceId,
-            payload = execution.contextData,
-            fencingToken = execution.version
-        )
+        val result = coroutineScope {
+            val heartbeatJob = launch {
+                while (isActive) {
+                    delay(leaseHeartbeatIntervalMs)
+                    runCatching { executionRepository.renewLease(execution.id, execution.version) }
+                }
+            }
+            try {
+                actionDispatcher.dispatch(
+                    action = action,
+                    executionId = execution.id,
+                    idempotencyKey = idempotencyKey,
+                    traceId = execution.traceId,
+                    payload = execution.contextData,
+                    fencingToken = execution.version
+                )
+            } finally {
+                heartbeatJob.cancel()
+            }
+        }
         metrics.recordStepDuration(definition.name, node.name, System.currentTimeMillis() - startMs)
         return when (result) {
             is ActionResult.Success -> {

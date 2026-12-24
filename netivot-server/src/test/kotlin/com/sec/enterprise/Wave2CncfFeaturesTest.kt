@@ -272,7 +272,6 @@ class Wave2CncfFeaturesTest {
             list.add(ExecutionEvent(UUID.randomUUID(), updated.id, list.size + 1, stateName, eventType, payload, Instant.now()))
             return updated
         }
-        override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean = true
         override suspend fun claimExpiredExecutions(limit: Int): List<Execution> = emptyList()
         override suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int): List<Execution> = emptyList()
         override suspend fun listExecutions(
