@@ -9,6 +9,10 @@ service SagaCoordinatorService {
   rpc StartExecution(StartExecutionRequest) returns (ExecutionSnapshot);
   rpc ResumeExecution(ResumeExecutionRequest) returns (ExecutionSnapshot);
   rpc GetExecution(GetExecutionRequest) returns (ExecutionDetails);
+  rpc PollTask(PollTaskRequest) returns (PollTaskResponse);
+  rpc HeartbeatTask(HeartbeatTaskRequest) returns (HeartbeatTaskResponse);
+  rpc CompleteTask(CompleteTaskRequest) returns (ExecutionSnapshot);
+  rpc FailTask(FailTaskRequest) returns (ExecutionSnapshot);
 }
 
 message StartExecutionRequest {
@@ -55,4 +59,42 @@ message ExecutionEvent {
 message ExecutionDetails {
   ExecutionSnapshot execution = 1;
   repeated ExecutionEvent events = 2;
+}
+
+message PollTaskRequest {
+  string queue_name = 1;
+  string worker_id = 2;
+  string tenant_id = 3;
+  int64 lease_ms = 4;
+}
+
+message PollTaskResponse {
+  bool found = 1;
+  string task_id = 2;
+  string task_token = 3;
+  string execution_id = 4;
+  string state_name = 5;
+  string payload_json = 6;
+}
+
+message HeartbeatTaskRequest {
+  string task_id = 1;
+  string task_token = 2;
+  int64 lease_ms = 3;
+}
+
+message HeartbeatTaskResponse {
+  bool renewed = 1;
+}
+
+message CompleteTaskRequest {
+  string task_id = 1;
+  string task_token = 2;
+  string result_json = 3;
+}
+
+message FailTaskRequest {
+  string task_id = 1;
+  string task_token = 2;
+  string error_message = 3;
 }

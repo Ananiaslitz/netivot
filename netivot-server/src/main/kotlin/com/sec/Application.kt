@@ -158,6 +158,8 @@ fun Application.secModule(
     val outboxRepository = PostgresOutboxRepository(dataSource, appJson, settings.dataProtector)
     val tenantRepository = PostgresTenantRepository(dataSource, appJson)
     val featureFlagRepository = PostgresFeatureFlagRepository(dataSource, appJson)
+    val taskQueueRepository = com.sec.infrastructure.persistence.PostgresTaskQueueRepository(dataSource, appJson, settings.dataProtector)
+    val signalRepository = com.sec.infrastructure.persistence.PostgresSignalRepository(dataSource, appJson, settings.dataProtector)
     val auditLogRepository = com.sec.infrastructure.persistence.PostgresAuditLogRepository(dataSource, appJson)
     runBlocking { runCatching { auditLogRepository.ensureNextMonthlyPartition() } }
     val tenantRateLimiter = com.sec.infrastructure.security.TenantRateLimiter(meterRegistry = prometheusRegistry)
@@ -191,7 +193,15 @@ fun Application.secModule(
     }
 
     val compensationEngine = CompensationEngine(executionRepository, actionDispatcher, sagaMetrics)
-    val sagaEngine = SagaEngine(executionRepository, actionDispatcher, conditionEvaluator, compensationEngine, sagaMetrics)
+    val sagaEngine = SagaEngine(
+        executionRepository,
+        actionDispatcher,
+        conditionEvaluator,
+        compensationEngine,
+        sagaMetrics,
+        taskQueueRepository = taskQueueRepository,
+        definitionRepository = definitionRepository
+    )
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
     val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository, conditionEvaluator)
@@ -296,6 +306,7 @@ fun Application.secModule(
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson, tenantRateLimiter)
         executionQueryRoutes(executionRepository)
         adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository, policyEvaluator)
+        wave2Routes(taskQueueRepository, signalRepository, resumeAsyncWorkflowUseCase, executionRepository, adminOperationsUseCase, auditLogRepository, appJson)
         tenantRoutes(tenantUseCase)
         featureFlagRoutes(featureFlagUseCase)
     }

@@ -34,8 +34,8 @@ class PostgresExecutionRepository(
                     INSERT INTO workflow_executions (
                         id, workflow_name, workflow_version, idempotency_key, correlation_id,
                         current_state, status, context_data, timeout_at, trace_id, tenant_id,
-                        version, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        version, created_at, updated_at, parent_execution_id, parent_state_name
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
                     """.trimIndent()
                 ).use { ps ->
@@ -53,6 +53,8 @@ class PostgresExecutionRepository(
                     ps.setLong(12, execution.version)
                     ps.setTimestamp(13, Timestamp.from(execution.createdAt))
                     ps.setTimestamp(14, Timestamp.from(execution.updatedAt))
+                    ps.setObject(15, execution.parentExecutionId)
+                    ps.setString(16, execution.parentStateName)
                     ps.executeUpdate()
                 }
 
