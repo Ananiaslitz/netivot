@@ -11,11 +11,11 @@ service:
 
 resources:
   requests:
-    cpu: 250m
-    memory: 512Mi
+    cpu: 500m
+    memory: 768Mi
   limits:
     cpu: 2000m
-    memory: 1Gi
+    memory: 1536Mi
 
 autoscaling:
   enabled: true
@@ -37,6 +37,11 @@ env:
   REAPER_POLL_INTERVAL_MS: "5000"
   REAPER_STALE_THRESHOLD_MS: "60000"
   MAX_CONCURRENT_EXECUTIONS: "24"
+  START_OUTBOX_WORKER: "true"
+  START_RETENTION_WORKER: "true"
+  DB_POOL_SIZE: "16"
+  DB_POOL_MIN_IDLE: "4"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55.0 -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError"
 
 database:
   url: "jdbc:postgresql://postgres:5432/netivot"

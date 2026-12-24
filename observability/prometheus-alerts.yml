@@ -29,3 +29,20 @@ groups:
           severity: warning
         annotations:
           summary: "p99 step latency > 3s for {{ $labels.workflow }}/{{ $labels.state }}"
+
+      - alert: NetivotDbPoolSaturation
+        expr: max(hikaricp_connections_pending) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL HikariCP connection pool has pending threads"
+          description: "At least one Netivot pod has threads waiting for a DB connection."
+
+      - alert: NetivotHighJvmHeapUsage
+        expr: sum(jvm_memory_used_bytes{area="heap"}) by (pod) / clamp_min(sum(jvm_memory_max_bytes{area="heap"}) by (pod), 1) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High JVM heap usage (> 85%) on pod {{ $labels.pod }}"

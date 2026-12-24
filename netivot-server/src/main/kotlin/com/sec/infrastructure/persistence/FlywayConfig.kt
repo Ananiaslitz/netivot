@@ -10,7 +10,8 @@ data class DatabaseConfig(
     val jdbcUrl: String,
     val username: String,
     val password: String,
-    val maxPoolSize: Int = 32
+    val maxPoolSize: Int = System.getenv("DB_POOL_SIZE")?.toIntOrNull() ?: 16,
+    val minIdle: Int = System.getenv("DB_POOL_MIN_IDLE")?.toIntOrNull() ?: 4
 )
 
 object FlywayConfig {
@@ -20,7 +21,7 @@ object FlywayConfig {
             username = config.username
             password = config.password
             maximumPoolSize = config.maxPoolSize
-            minimumIdle = config.maxPoolSize
+            minimumIdle = config.minIdle.coerceAtMost(config.maxPoolSize)
             connectionTimeout = 5_000
             idleTimeout = 300_000
             maxLifetime = 1_800_000

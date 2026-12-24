@@ -127,7 +127,12 @@ fun Application.secModule(
         encodeDefaults = true
     }
 
-    val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT).apply {
+        io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics().bindTo(this)
+        io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics().bindTo(this)
+        io.micrometer.core.instrument.binder.jvm.JvmGcMetrics().bindTo(this)
+        io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics().bindTo(this)
+    }
     val sagaMetrics = MicrometerSagaMetrics(prometheusRegistry)
 
     install(ContentNegotiation) {
@@ -154,6 +159,7 @@ fun Application.secModule(
     val tenantRepository = PostgresTenantRepository(dataSource, appJson)
     val featureFlagRepository = PostgresFeatureFlagRepository(dataSource, appJson)
     val auditLogRepository = com.sec.infrastructure.persistence.PostgresAuditLogRepository(dataSource, appJson)
+    runBlocking { runCatching { auditLogRepository.ensureNextMonthlyPartition() } }
     val tenantRateLimiter = com.sec.infrastructure.security.TenantRateLimiter(meterRegistry = prometheusRegistry)
 
     val conditionEvaluator = ConditionEvaluator()
@@ -214,7 +220,8 @@ fun Application.secModule(
     val grpcServer = if (settings.grpcPort > 0) {
         com.sec.interfaces.grpc.NetivotGrpcServer(
             settings.grpcPort,
-            com.sec.interfaces.grpc.NetivotGrpcService(startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionRepository, appJson)
+            com.sec.interfaces.grpc.NetivotGrpcService(startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionRepository, appJson),
+            settings.authConfig
         )
     } else null
 
@@ -243,6 +250,7 @@ fun Application.secModule(
         if (outboxDispatcher is AutoCloseable) runCatching { outboxDispatcher.close() }
         runCatching { sharedHttpClient.close() }
         runCatching { otelSdk?.shutdown() }
+        if (customDataSource == null && dataSource is AutoCloseable) runCatching { dataSource.close() }
     }
 
     routing {

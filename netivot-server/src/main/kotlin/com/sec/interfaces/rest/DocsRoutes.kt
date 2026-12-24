@@ -32,7 +32,13 @@ fun Route.docsRoutes() {
               <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
               <script>
                 window.onload = () => {
-                  SwaggerUIBundle({ url: '/openapi.yaml', dom_id: '#swagger-ui' });
+                  SwaggerUIBundle({
+                    url: '/openapi.yaml',
+                    dom_id: '#swagger-ui',
+                    persistAuthorization: true,
+                    filter: true,
+                    displayRequestDuration: true
+                  });
                 };
               </script>
             </body>

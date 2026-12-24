@@ -302,6 +302,76 @@ paths:
           description: Invalid status or protected default tenant
         "404":
           description: Tenant not found
+  /v1/admin/executions/replay-failed:
+    post:
+      summary: Bulk-replay COMPENSATION_FAILED executions (Admin)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Replay summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  replayed: { type: integer }
+                  execution_ids:
+                    type: array
+                    items: { type: string, format: uuid }
+  /v1/admin/outbox/dlq:
+    get:
+      summary: List DEAD_LETTER outbox messages (Admin)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: Dead-lettered outbox messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /v1/admin/outbox/dlq/replay:
+    post:
+      summary: Replay DEAD_LETTER outbox messages back to PENDING (Admin)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100 }
+      responses:
+        "200":
+          description: Replay count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  replayed: { type: integer }
+  /v1/admin/audit:
+    get:
+      summary: List administrative audit log entries (Admin)
+      parameters:
+        - name: tenant
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
   /health/live:
     get:
       summary: Liveness probe
@@ -623,86 +693,4 @@ components:
         status: { type: string, enum: [ACTIVE, SUSPENDED] }
         metadata: { type: object, additionalProperties: true }
         created_at: { type: string }
-        updated_at: { type: string }
-    FlagVariant:
-      type: object
-      required: [name, value, weight]
-      properties:
-        name: { type: string }
-        value: {}
-        weight: { type: integer, minimum: 0, maximum: 100 }
-    FlagRule:
-      type: object
-      required: [condition, value]
-      properties:
-        condition: { type: string }
-        value: {}
-    UpsertFlagRequest:
-      type: object
-      properties:
-        tenant_id: { type: string, default: "*" }
-        enabled: { type: boolean, default: true }
-        value: {}
-        description: { type: string }
-        rollout_percentage: { type: integer, minimum: 0, maximum: 100, default: 100 }
-        salt: { type: string }
-        stickiness_key: { type: string, default: "correlation_id" }
-        variants:
-          type: array
-          items:
-            $ref: "#/components/schemas/FlagVariant"
-        rules:
-          type: array
-          items:
-            $ref: "#/components/schemas/FlagRule"
-    FeatureFlagResponse:
-      type: object
-      properties:
-        key: { type: string }
-        tenant_id: { type: string }
-        enabled: { type: boolean }
-        value: {}
-        description: { type: string }
-        rollout_percentage: { type: integer }
-        salt: { type: string }
-        stickiness_key: { type: string }
-        variants:
-          type: array
-          items:
-            $ref: "#/components/schemas/FlagVariant"
-        rules:
-          type: array
-          items:
-            $ref: "#/components/schemas/FlagRule"
-        updated_at: { type: string }
-    EvaluateFlagRequest:
-      type: object
-      properties:
-        tenant_id: { type: string, default: "default" }
-        correlation_id: { type: string }
-        payload: { type: object, additionalProperties: true }
-    EvaluateFlagResponse:
-      type: object
-      properties:
-        key: { type: string }
-        value: {}
-        reason: { type: string }
-        bucket: { type: integer, nullable: true }
-        variant: { type: string, nullable: true }
-    UpsertRolloutRequest:
-      type: object
-      required: [target_version, percentage]
-      properties:
-        tenant_id: { type: string, default: "*" }
-        target_version: { type: string }
-        percentage: { type: integer, minimum: 0, maximum: 100 }
-        enabled: { type: boolean, default: true }
-    WorkflowRolloutResponse:
-      type: object
-      properties:
-        workflow_name: { type: string }
-        tenant_id: { type: string }
-        target_version: { type: string }
-        percentage: { type: integer }
-        enabled: { type: boolean }
         updated_at: { type: string }
