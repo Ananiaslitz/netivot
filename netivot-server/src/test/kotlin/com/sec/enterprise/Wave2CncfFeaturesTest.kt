@@ -6,11 +6,12 @@ import com.sec.application.usecase.StartWorkflowUseCase
 import com.sec.domain.engine.CompensationEngine
 import com.sec.domain.engine.ConditionEvaluator
 import com.sec.domain.engine.SagaEngine
+import com.sec.domain.model.ActionSpec
+import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.FeatureFlag
-import com.sec.domain.model.FeatureFlagOverride
 import com.sec.domain.model.FlagVariant
 import com.sec.domain.model.WorkflowDefinition
 import com.sec.domain.model.WorkflowRollout
@@ -18,9 +19,9 @@ import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
-import com.sec.domain.port.FeatureFlagRepository
+import com.sec.domain.port.FeatureFlagPort
 import com.sec.domain.port.PolicyInput
-import com.sec.domain.port.RolloutRepository
+import com.sec.domain.port.WorkflowRolloutPort
 import com.sec.infrastructure.flags.NetivotOpenFeatureProvider
 import com.sec.infrastructure.security.OpaPolicyEvaluator
 import com.sec.infrastructure.security.SpiffeSslContextFactory
@@ -96,16 +97,16 @@ class Wave2CncfFeaturesTest {
         runBlocking {
             flagRepo.upsertFlag(
                 FeatureFlag(
-                    name = "new_checkout",
-                    defaultValue = JsonPrimitive(true),
-                    enabled = true
+                    key = "new_checkout",
+                    enabled = true,
+                    value = JsonPrimitive(true)
                 )
             )
             flagRepo.upsertFlag(
                 FeatureFlag(
-                    name = "scoring_algo",
-                    defaultValue = JsonPrimitive("v1"),
+                    key = "scoring_algo",
                     enabled = true,
+                    value = JsonPrimitive("v1"),
                     variants = listOf(FlagVariant("v2", JsonPrimitive("v2"), 100))
                 )
             )
@@ -162,7 +163,16 @@ class Wave2CncfFeaturesTest {
             runBlocking { upsertAndVerify(def) }
         }
         val execRepo = InMemoryExecRepo()
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ): ActionResult = ActionResult.Success(200, JsonObject(emptyMap()))
+        }
         val cond = ConditionEvaluator()
         val saga = SagaEngine(execRepo, dispatcher, cond, CompensationEngine(execRepo, dispatcher))
         val startUc = StartWorkflowUseCase(defRepo, execRepo, saga)
@@ -195,7 +205,6 @@ class Wave2CncfFeaturesTest {
 
     @Test
     fun `SpiffeSslContextFactory loads X509 SVID PEM and trust bundle into TLSv1_3 SSLContext`() {
-        // Generate ephemeral EC keypair + self-signed cert via keytool in temp file or Bouncy? Use keytool from JDK!
         val tmpDir = java.nio.file.Files.createTempDirectory("spiffe-test").toFile()
         try {
             val p12 = File(tmpDir, "svid.p12")
@@ -238,55 +247,68 @@ class Wave2CncfFeaturesTest {
     private class InMemoryExecRepo : ExecutionRepository {
         private val execs = ConcurrentHashMap<UUID, Execution>()
         private val events = ConcurrentHashMap<UUID, MutableList<ExecutionEvent>>()
-        override suspend fun findById(id: UUID): Execution? = execs[id]
-        override suspend fun findByIdempotencyKey(tenantId: String, idempotencyKey: String): Execution? =
-            execs.values.firstOrNull { it.tenantId == tenantId && it.idempotencyKey == idempotencyKey }
-        override suspend fun findByCorrelationId(tenantId: String, correlationId: String): Execution? =
-            execs.values.firstOrNull { it.tenantId == tenantId && it.correlationId == correlationId }
         override suspend fun create(execution: Execution, initialEvent: ExecutionEvent): Execution {
             execs[execution.id] = execution
             events.computeIfAbsent(execution.id) { mutableListOf() }.add(initialEvent)
             return execution
         }
-        override suspend fun updateAndAppendEvent(execution: Execution, stateName: String, eventType: com.sec.domain.model.EventType, payload: JsonObject, nextSequenceNum: Int?): Execution {
+        override suspend fun findById(id: UUID): Execution? = execs[id]
+        override suspend fun findByIdempotencyKey(tenantId: String, idempotencyKey: String): Execution? =
+            execs.values.firstOrNull { it.tenantId == tenantId && it.idempotencyKey == idempotencyKey }
+        override suspend fun findByCorrelationId(correlationId: String): Execution? =
+            execs.values.firstOrNull { it.correlationId == correlationId }
+        override suspend fun findEvents(executionId: UUID): List<ExecutionEvent> = events[executionId]?.toList() ?: emptyList()
+        override suspend fun findCompletedStepsDescending(executionId: UUID): List<ExecutionEvent> =
+            findEvents(executionId).filter { it.eventType == EventType.STEP_OK }.reversed()
+        override suspend fun updateAndAppendEvent(
+            execution: Execution,
+            stateName: String,
+            eventType: EventType,
+            payload: JsonObject
+        ): Execution {
             val updated = execution.copy(version = execution.version + 1)
             execs[updated.id] = updated
             val list = events.computeIfAbsent(updated.id) { mutableListOf() }
-            list.add(ExecutionEvent(UUID.randomUUID(), updated.id, nextSequenceNum ?: (list.size + 1), stateName, eventType, payload, Instant.now()))
+            list.add(ExecutionEvent(UUID.randomUUID(), updated.id, list.size + 1, stateName, eventType, payload, Instant.now()))
             return updated
         }
-        override suspend fun appendEventOnly(executionId: UUID, stateName: String, eventType: com.sec.domain.model.EventType, payload: JsonObject) {
-            val list = events.computeIfAbsent(executionId) { mutableListOf() }
-            list.add(ExecutionEvent(UUID.randomUUID(), executionId, list.size + 1, stateName, eventType, payload, Instant.now()))
-        }
-        override suspend fun findEvents(executionId: UUID): List<ExecutionEvent> = events[executionId]?.toList() ?: emptyList()
-        override suspend fun findStepOkEventsDesc(executionId: UUID): List<ExecutionEvent> = findEvents(executionId).reversed()
-        override suspend fun claimExpiredWaitingAsync(limit: Int): List<Execution> = emptyList()
+        override suspend fun tryRecordResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean = true
+        override suspend fun claimExpiredExecutions(limit: Int): List<Execution> = emptyList()
         override suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int): List<Execution> = emptyList()
-        override suspend fun resumeWithIdempotency(tenantId: String, correlationId: String, idempotencyKey: String?, expectedStatus: ExecutionStatus): Execution? = null
-        override suspend fun deleteExpiredTerminalExecutions(retentionDays: Int, batchSize: Int): Int = 0
-        override suspend fun listExecutions(status: ExecutionStatus?, workflowName: String?, tenantId: String?, query: String?, limit: Int, offset: Int): List<Execution> = emptyList()
-        override suspend fun countByStatus(workflowName: String?, tenantId: String?): Map<ExecutionStatus, Long> = emptyMap()
+        override suspend fun listExecutions(
+            status: ExecutionStatus?,
+            workflowName: String?,
+            tenantId: String?,
+            query: String?,
+            limit: Int,
+            offset: Int
+        ): List<Execution> = emptyList()
+        override suspend fun deleteExpiredTerminalExecutions(olderThanDays: Int, batchSize: Int): Int = 0
     }
 
-    private class InMemoryFlagRepo : FeatureFlagRepository {
+    private class InMemoryFlagRepo : FeatureFlagPort {
         private val flags = ConcurrentHashMap<String, FeatureFlag>()
-        private val overrides = ConcurrentHashMap<String, FeatureFlagOverride>()
-        override suspend fun findFlag(name: String): FeatureFlag? = flags[name]
+        override suspend fun findEffectiveFlagsForTenant(tenantId: String): List<FeatureFlag> =
+            flags.values.filter { it.tenantId == tenantId || it.tenantId == "*" }
         override suspend fun listFlags(): List<FeatureFlag> = flags.values.toList()
-        override suspend fun upsertFlag(flag: FeatureFlag): FeatureFlag { flags[flag.name] = flag; return flag }
-        override suspend fun deleteFlag(name: String): Boolean = flags.remove(name) != null
-        override suspend fun findOverride(flagName: String, tenantId: String): FeatureFlagOverride? = overrides["$flagName:$tenantId"]
-        override suspend fun listOverridesForTenant(tenantId: String): List<FeatureFlagOverride> = overrides.values.filter { it.tenantId == tenantId }
-        override suspend fun upsertOverride(override: FeatureFlagOverride): FeatureFlagOverride { overrides["${override.flagName}:${override.tenantId}"] = override; return override }
-        override suspend fun deleteOverride(flagName: String, tenantId: String): Boolean = overrides.remove("$flagName:$tenantId") != null
+        override suspend fun upsertFlag(flag: FeatureFlag): FeatureFlag {
+            flags["${flag.key}:${flag.tenantId}"] = flag
+            return flag
+        }
+        override suspend fun deleteFlag(key: String, tenantId: String): Boolean =
+            flags.remove("$key:$tenantId") != null
     }
 
-    private class InMemoryRolloutRepo : RolloutRepository {
+    private class InMemoryRolloutRepo : WorkflowRolloutPort {
         private val map = ConcurrentHashMap<String, WorkflowRollout>()
-        override suspend fun findRollout(workflowName: String, tenantId: String): WorkflowRollout? = map["$workflowName:$tenantId"]
-        override suspend fun listRollouts(tenantId: String?): List<WorkflowRollout> = map.values.toList()
-        override suspend fun upsertRollout(rollout: WorkflowRollout): WorkflowRollout { map["${rollout.workflowName}:${rollout.tenantId}"] = rollout; return rollout }
-        override suspend fun deleteRollout(workflowName: String, tenantId: String): Boolean = map.remove("$workflowName:$tenantId") != null
+        override suspend fun findEffectiveRollout(workflowName: String, tenantId: String): WorkflowRollout? =
+            map["$workflowName:$tenantId"] ?: map["$workflowName:*"]
+        override suspend fun listRollouts(): List<WorkflowRollout> = map.values.toList()
+        override suspend fun upsertRollout(rollout: WorkflowRollout): WorkflowRollout {
+            map["${rollout.workflowName}:${rollout.tenantId}"] = rollout
+            return rollout
+        }
+        override suspend fun deleteRollout(workflowName: String, tenantId: String): Boolean =
+            map.remove("$workflowName:$tenantId") != null
     }
 }
