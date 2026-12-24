@@ -74,7 +74,8 @@ class KafkaIngressWorker(
     private val resumeSemaphore: Semaphore? = null
 ) {
     private val logger = LoggerFactory.getLogger(KafkaIngressWorker::class.java)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val consumerDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + consumerDispatcher)
     private val running = AtomicBoolean(false)
     private var job: Job? = null
 
@@ -95,26 +96,38 @@ class KafkaIngressWorker(
                     val records = consumer.poll(Duration.ofMillis(config.pollTimeoutMs))
                     if (records.isEmpty) continue
 
-                    val offsetsToCommit = java.util.concurrent.ConcurrentHashMap<TopicPartition, OffsetAndMetadata>()
+                    val succeeded = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<TopicPartition, Long>>()
                     val byPartitionKey = records.groupBy { rec ->
                         rec.key()?.takeIf { it.isNotBlank() } ?: "${rec.topic()}:${rec.partition()}"
                     }
                     coroutineScope {
                         byPartitionKey.values.map { groupRecords ->
-                            async {
+                            async(Dispatchers.IO) {
                                 for (record in groupRecords) {
                                     val ok = processRecordSafely(record)
                                     if (ok) {
-                                        val tp = TopicPartition(record.topic(), record.partition())
-                                        offsetsToCommit.merge(tp, OffsetAndMetadata(record.offset() + 1)) { old, new ->
-                                            if (new.offset() > old.offset()) new else old
-                                        }
+                                        succeeded.add(TopicPartition(record.topic(), record.partition()) to record.offset())
                                     } else {
                                         break
                                     }
                                 }
                             }
                         }.awaitAll()
+                    }
+
+                    val offsetsToCommit = mutableMapOf<TopicPartition, OffsetAndMetadata>()
+                    for (tp in records.partitions()) {
+                        var contiguousEndOffset: Long? = null
+                        for (rec in records.records(tp)) {
+                            if (succeeded.contains(tp to rec.offset())) {
+                                contiguousEndOffset = rec.offset() + 1
+                            } else {
+                                break
+                            }
+                        }
+                        if (contiguousEndOffset != null) {
+                            offsetsToCommit[tp] = OffsetAndMetadata(contiguousEndOffset)
+                        }
                     }
 
                     if (offsetsToCommit.isNotEmpty()) {
