@@ -4,6 +4,7 @@ import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
 import com.sec.application.usecase.StartWorkflowUseCase
 import com.sec.domain.model.ExecutionNotFoundException
 import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.TenantNotFoundException
 import com.sec.domain.model.TenantSuspendedException
 import com.sec.domain.model.WorkflowNotFoundException
@@ -17,7 +18,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -66,7 +70,8 @@ class KafkaIngressWorker(
     private val executionSemaphore: Semaphore? = null,
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val consumer: KafkaConsumer<String, String> = defaultConsumer(config),
-    private val dlqProducer: KafkaProducer<String, String> = KafkaOutboxDispatcher.defaultProducer(config.bootstrapServers)
+    private val dlqProducer: KafkaProducer<String, String> = KafkaOutboxDispatcher.defaultProducer(config.bootstrapServers),
+    private val resumeSemaphore: Semaphore? = null
 ) {
     private val logger = LoggerFactory.getLogger(KafkaIngressWorker::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -90,16 +95,26 @@ class KafkaIngressWorker(
                     val records = consumer.poll(Duration.ofMillis(config.pollTimeoutMs))
                     if (records.isEmpty) continue
 
-                    val offsetsToCommit = HashMap<TopicPartition, OffsetAndMetadata>()
-                    for (record in records) {
-                        val processedOrDlq = processRecordSafely(record)
-                        if (processedOrDlq) {
-                            offsetsToCommit[TopicPartition(record.topic(), record.partition())] =
-                                OffsetAndMetadata(record.offset() + 1)
-                        } else {
-                            // Transient failure: stop batch here so we do not skip failed offset
-                            break
-                        }
+                    val offsetsToCommit = java.util.concurrent.ConcurrentHashMap<TopicPartition, OffsetAndMetadata>()
+                    val byPartitionKey = records.groupBy { rec ->
+                        rec.key()?.takeIf { it.isNotBlank() } ?: "${rec.topic()}:${rec.partition()}"
+                    }
+                    coroutineScope {
+                        byPartitionKey.values.map { groupRecords ->
+                            async {
+                                for (record in groupRecords) {
+                                    val ok = processRecordSafely(record)
+                                    if (ok) {
+                                        val tp = TopicPartition(record.topic(), record.partition())
+                                        offsetsToCommit.merge(tp, OffsetAndMetadata(record.offset() + 1)) { old, new ->
+                                            if (new.offset() > old.offset()) new else old
+                                        }
+                                    } else {
+                                        break
+                                    }
+                                }
+                            }
+                        }.awaitAll()
                     }
 
                     if (offsetsToCommit.isNotEmpty()) {
@@ -122,14 +137,18 @@ class KafkaIngressWorker(
     }
 
     private suspend fun handleBackpressure() {
-        val sem = executionSemaphore ?: return
+        if (executionSemaphore == null && resumeSemaphore == null) return
         var paused = false
-        while (running.get() && sem.availablePermits <= 0) {
+        while (running.get() && (
+                (executionSemaphore != null && executionSemaphore.availablePermits <= 0) ||
+                    (resumeSemaphore != null && resumeSemaphore.availablePermits <= 0)
+                )
+        ) {
             val assigned = consumer.assignment()
             if (assigned.isNotEmpty() && !paused) {
                 consumer.pause(assigned)
                 paused = true
-                logger.warn("Execution semaphore saturated; paused Kafka partitions={}", assigned)
+                logger.warn("Execution/Resume semaphore saturated; paused Kafka partitions={}", assigned)
             }
             consumer.poll(Duration.ZERO)
             delay(50L)
@@ -229,7 +248,7 @@ class KafkaIngressWorker(
                     ?: throw IllegalArgumentException("Missing 'event' in Kafka resume message")
                 val data = root["data"]?.jsonObject ?: JsonObject(emptyMap())
 
-                val backoffs = longArrayOf(100L, 250L, 500L)
+                val backoffs = longArrayOf(100L, 250L, 500L, 1000L, 2000L)
                 var attempt = 0
                 while (true) {
                     try {
@@ -244,6 +263,13 @@ class KafkaIngressWorker(
                     } catch (e: InvalidExecutionStateException) {
                         if (e.message?.contains("RUNNING") == true && attempt < backoffs.size) {
                             delay(backoffs[attempt++])
+                        } else {
+                            throw e
+                        }
+                    } catch (e: OptimisticLockException) {
+                        if (attempt < 3) {
+                            attempt++
+                            delay(75L * attempt)
                         } else {
                             throw e
                         }
@@ -325,6 +351,7 @@ class KafkaIngressWorker(
                 put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java.name)
                 put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer::class.java.name)
                 put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false")
+                put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "50")
                 put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, config.autoOffsetReset)
                 put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG, CooperativeStickyAssignor::class.java.name)
                 securityConfig.applyTo(this)
