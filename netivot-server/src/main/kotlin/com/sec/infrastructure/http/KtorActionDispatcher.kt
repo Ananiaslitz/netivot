@@ -70,7 +70,14 @@ class KtorActionDispatcher(
         payload: JsonObject,
         fencingToken: Long?
     ): ActionResult {
-        val hostKey = runCatching { URI(action.url).authority ?: action.url }.getOrDefault(action.url)
+        val rawHostKey = runCatching { URI(action.url).authority ?: action.url }.getOrDefault(action.url)
+        val hostKey = if (circuitBreakerRegistry.find(rawHostKey).isPresent ||
+            circuitBreakerRegistry.allCircuitBreakers.size < MAX_CIRCUIT_BREAKER_HOSTS
+        ) {
+            rawHostKey
+        } else {
+            "_overflow_host"
+        }
         val circuitBreaker = circuitBreakerRegistry.circuitBreaker(hostKey)
         val bulkhead = bulkheadRegistry.bulkhead(hostKey)
 
@@ -203,6 +210,7 @@ class KtorActionDispatcher(
     }
 
     companion object {
+        private const val MAX_CIRCUIT_BREAKER_HOSTS = 256
         private val W3C_TRACEPARENT_REGEX = Regex("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
 
         fun defaultCircuitBreakerRegistry(): CircuitBreakerRegistry {

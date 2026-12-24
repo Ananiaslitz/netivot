@@ -53,6 +53,11 @@ class GraphValidator(
                 }
             }
 
+            if (node.type == StateType.END && (node.transitions.isNotEmpty() || node.onTimeout != null)) {
+                throw WorkflowValidationException(
+                    "Workflow '${definition.name}' end state '$stateName' must not declare transitions or on_timeout"
+                )
+            }
             if ((node.type == StateType.TASK || node.type == StateType.PARALLEL) && node.transitions.isEmpty()) {
                 throw WorkflowValidationException(
                     "Workflow '${definition.name}' state '$stateName' must have at least one transition"

@@ -29,6 +29,16 @@ class TenantRateLimiter(
     }
 
     fun tryAcquire(tenantId: String): Boolean {
-        return registry.rateLimiter("tenant:$tenantId").acquirePermission()
+        val key = "tenant:$tenantId"
+        val effectiveKey = if (registry.find(key).isPresent || registry.allRateLimiters.size < MAX_TENANT_LIMITERS) {
+            key
+        } else {
+            "tenant:_overflow"
+        }
+        return registry.rateLimiter(effectiveKey).acquirePermission()
+    }
+
+    companion object {
+        private const val MAX_TENANT_LIMITERS = 1000
     }
 }
