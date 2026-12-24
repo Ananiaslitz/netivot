@@ -4,6 +4,7 @@ import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.StateNode
 import com.sec.domain.model.StateType
 import com.sec.domain.model.WorkflowDefinition
@@ -272,7 +273,10 @@ class SagaEngine(
             val heartbeatJob = launch {
                 while (isActive) {
                     delay(leaseHeartbeatIntervalMs)
-                    runCatching { executionRepository.renewLease(execution.id, execution.version) }
+                    val ok = runCatching { executionRepository.renewLease(execution.id, execution.version) }.getOrDefault(true)
+                    if (!ok) {
+                        throw OptimisticLockException("Lease lost during step for executionId=${execution.id}")
+                    }
                 }
             }
             try {
@@ -366,7 +370,10 @@ class SagaEngine(
             val heartbeatJob = launch {
                 while (isActive) {
                     delay(leaseHeartbeatIntervalMs)
-                    runCatching { executionRepository.renewLease(execution.id, execution.version) }
+                    val ok = runCatching { executionRepository.renewLease(execution.id, execution.version) }.getOrDefault(true)
+                    if (!ok) {
+                        throw OptimisticLockException("Lease lost during step for executionId=${execution.id}")
+                    }
                 }
             }
             try {

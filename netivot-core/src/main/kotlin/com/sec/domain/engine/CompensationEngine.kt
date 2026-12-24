@@ -4,12 +4,17 @@ import com.sec.domain.model.ActionSpec
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.WorkflowDefinition
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
@@ -20,7 +25,8 @@ import java.time.Instant
 class CompensationEngine(
     private val executionRepository: ExecutionRepository,
     private val actionDispatcher: ActionDispatcherPort,
-    private val metrics: SagaMetricsPort = NoOpSagaMetrics
+    private val metrics: SagaMetricsPort = NoOpSagaMetrics,
+    private val leaseHeartbeatIntervalMs: Long = 20_000L
 ) {
     private val logger = LoggerFactory.getLogger(CompensationEngine::class.java)
 
@@ -78,14 +84,29 @@ class CompensationEngine(
             )
 
             when (
-                val result = actionDispatcher.dispatch(
-                    action = compensationAction,
-                    executionId = execution.id,
-                    idempotencyKey = idempotencyKey,
-                    traceId = current.traceId,
-                    payload = current.contextData,
-                    fencingToken = current.version
-                )
+                val result = coroutineScope {
+                    val heartbeatJob = launch {
+                        while (isActive) {
+                            delay(leaseHeartbeatIntervalMs)
+                            val ok = runCatching { executionRepository.renewLease(current.id, current.version) }.getOrDefault(true)
+                            if (!ok) {
+                                throw OptimisticLockException("Lease lost during compensation for executionId=${current.id} version=${current.version}")
+                            }
+                        }
+                    }
+                    try {
+                        actionDispatcher.dispatch(
+                            action = compensationAction,
+                            executionId = execution.id,
+                            idempotencyKey = idempotencyKey,
+                            traceId = current.traceId,
+                            payload = current.contextData,
+                            fencingToken = current.version
+                        )
+                    } finally {
+                        heartbeatJob.cancel()
+                    }
+                }
             ) {
                 is ActionResult.Success -> {
                     val mergedContext = JsonMerge.merge(current.contextData, result.body)
