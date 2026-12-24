@@ -114,4 +114,41 @@ class AdminOperationsUseCase(
             runCatching { retryExecution(exec.id, tenantId) }.getOrNull()
         }
     }
+
+    suspend fun resetExecution(executionId: UUID, targetSequence: Int, tenantId: String? = null): Execution {
+        val execution = executionRepository.findById(executionId)
+            ?: throw ExecutionNotFoundException("Execution '$executionId' not found")
+
+        if (tenantId != null && execution.tenantId != tenantId) {
+            throw ExecutionNotFoundException("Execution '$executionId' not found")
+        }
+
+        val events = executionRepository.findEvents(executionId).sortedBy { it.sequenceNum }
+        val targetEvent = events.firstOrNull { it.sequenceNum == targetSequence }
+            ?: throw IllegalArgumentException("Sequence '$targetSequence' not found for execution '$executionId'")
+
+        val definition = definitionRepository.findByNameAndVersion(execution.workflowName, execution.workflowVersion)
+            ?: throw WorkflowNotFoundException("Workflow '${execution.workflowName}' version '${execution.workflowVersion}' not found")
+
+        val reconstructed = com.sec.domain.engine.JsonMerge.mergeAll(
+            JsonObject(emptyMap()),
+            events.filter { it.sequenceNum <= targetSequence }.map { it.payload }
+        )
+
+        val resetExec = executionRepository.updateAndAppendEvent(
+            execution = execution.copy(
+                currentState = targetEvent.stateName,
+                status = ExecutionStatus.RUNNING,
+                contextData = reconstructed,
+                timeoutAt = null,
+                updatedAt = Instant.now()
+            ),
+            stateName = targetEvent.stateName,
+            eventType = com.sec.domain.model.EventType.STEP_OK,
+            payload = kotlinx.serialization.json.buildJsonObject {
+                put("reset_to_sequence", kotlinx.serialization.json.JsonPrimitive(targetSequence))
+            }
+        )
+        return sagaEngine.runFromCurrentState(resetExec, definition)
+    }
 }

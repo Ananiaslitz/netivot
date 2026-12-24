@@ -2,24 +2,35 @@ package com.sec.domain.engine
 
 import com.sec.domain.model.EventType
 import com.sec.domain.model.Execution
+import com.sec.domain.model.ExecutionEvent
 import com.sec.domain.model.ExecutionStatus
 import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.StateNode
 import com.sec.domain.model.StateType
+import com.sec.domain.model.UuidV7
 import com.sec.domain.model.WorkflowDefinition
+import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.model.WorkflowValidationException
 import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
+import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
+import com.sec.domain.port.TaskQueueRepository
+import com.sec.domain.port.WorkflowTask
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -32,7 +43,9 @@ class SagaEngine(
     private val conditionEvaluator: ConditionEvaluator,
     private val compensationEngine: CompensationEngine,
     private val metrics: SagaMetricsPort = NoOpSagaMetrics,
-    private val leaseHeartbeatIntervalMs: Long = 20_000L
+    private val leaseHeartbeatIntervalMs: Long = 20_000L,
+    private val taskQueueRepository: TaskQueueRepository? = null,
+    private val definitionRepository: DefinitionRepository? = null
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 
@@ -75,6 +88,34 @@ class SagaEngine(
                 }
 
                 StateType.TASK -> {
+                    val queueName = node.action?.taskQueue
+                    if (queueName != null && taskQueueRepository != null) {
+                        val task = WorkflowTask(
+                            tenantId = current.tenantId,
+                            queueName = queueName,
+                            executionId = current.id,
+                            stateName = node.name,
+                            payload = current.contextData
+                        )
+                        taskQueueRepository.enqueue(task)
+                        val timeoutAt = Instant.now().plusMillis(node.action.timeoutMs)
+                        current = executionRepository.updateAndAppendEvent(
+                            execution = current.copy(
+                                status = ExecutionStatus.WAITING_ASYNC,
+                                timeoutAt = timeoutAt,
+                                updatedAt = Instant.now()
+                            ),
+                            stateName = node.name,
+                            eventType = EventType.ASYNC_WAITING,
+                            payload = buildJsonObject {
+                                put("task_queue", JsonPrimitive(queueName))
+                                put("task_id", JsonPrimitive(task.id.toString()))
+                                put("timeout_at", JsonPrimitive(timeoutAt.toString()))
+                            }
+                        )
+                        return current
+                    }
+
                     current = executeStepActionIfPresent(current, node, definition)
                         ?: return executionRepository.findById(current.id) ?: current
 
@@ -96,6 +137,48 @@ class SagaEngine(
                         currentState = target,
                         updatedAt = Instant.now()
                     )
+                }
+
+                StateType.TIMER -> {
+                    val wakeAt = Instant.now().plusMillis(node.durationMs ?: 60_000L)
+                    current = executionRepository.updateAndAppendEvent(
+                        execution = current.copy(
+                            status = ExecutionStatus.WAITING_ASYNC,
+                            timeoutAt = wakeAt,
+                            updatedAt = Instant.now()
+                        ),
+                        stateName = node.name,
+                        eventType = EventType.ASYNC_WAITING,
+                        payload = buildJsonObject {
+                            put("timer_wake_at", JsonPrimitive(wakeAt.toString()))
+                        }
+                    )
+                    logger.info("Workflow executionId={} sleeping in timer state={} wakeAt={}", current.id, node.name, wakeAt)
+                    return current
+                }
+
+                StateType.CHILD_WORKFLOW -> {
+                    current = executeChildWorkflow(current, node, definition)
+                    if (current.status.isTerminal() || current.status == ExecutionStatus.COMPENSATING) {
+                        return current
+                    }
+                    val target = resolveNextTarget(node, current.contextData)
+                    if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+                        return compensationEngine.compensate(current, definition, "Child workflow transition triggered compensation in '${node.name}'")
+                    }
+                    current = current.copy(currentState = target, updatedAt = Instant.now())
+                }
+
+                StateType.MAP -> {
+                    current = executeMapFanOut(current, node, definition)
+                    if (current.status.isTerminal() || current.status == ExecutionStatus.COMPENSATING) {
+                        return current
+                    }
+                    val target = resolveNextTarget(node, current.contextData)
+                    if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+                        return compensationEngine.compensate(current, definition, "Map fan-out transition triggered compensation in '${node.name}'")
+                    }
+                    current = current.copy(currentState = target, updatedAt = Instant.now())
                 }
 
                 StateType.PARALLEL -> {
@@ -231,12 +314,16 @@ class SagaEngine(
             }
         )
 
-        val onTimeout = node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
+        val onTimeout = if (node.type == StateType.TIMER) {
+            node.onTimeout ?: node.transitions.firstOrNull()?.target ?: WorkflowDefinition.COMPENSATE_TARGET
+        } else {
+            node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
+        }
         if (onTimeout == WorkflowDefinition.COMPENSATE_TARGET) {
             return compensationEngine.compensate(
                 execution = timedOut,
                 definition = definition,
-                reason = "Timeout expired in async_wait state '${node.name}'"
+                reason = "Timeout expired in ${node.type.name.lowercase()} state '${node.name}'"
             )
         }
 
@@ -467,5 +554,162 @@ class SagaEngine(
             }
         }
         return null
+    }
+
+    private suspend fun executeChildWorkflow(
+        execution: Execution,
+        node: StateNode,
+        definition: WorkflowDefinition
+    ): Execution {
+        val childName = node.childWorkflow
+            ?: throw WorkflowValidationException("child_workflow state '${node.name}' missing child_workflow")
+        val defRepo = definitionRepository
+            ?: throw IllegalStateException("DefinitionRepository is required for child_workflow execution")
+        val childDef = defRepo.findLatest(childName)
+            ?: throw WorkflowNotFoundException("Child workflow '$childName' not found")
+
+        val now = Instant.now()
+        val childId = UuidV7.generate()
+        val childExec = Execution(
+            id = childId,
+            workflowName = childDef.name,
+            workflowVersion = childDef.version,
+            idempotencyKey = "${execution.id}:${node.name}:child:v${execution.version}",
+            correlationId = "${execution.correlationId}:${node.name}",
+            currentState = childDef.initialState,
+            status = ExecutionStatus.RUNNING,
+            contextData = execution.contextData,
+            traceId = execution.traceId,
+            tenantId = execution.tenantId,
+            version = 1L,
+            createdAt = now,
+            updatedAt = now,
+            parentExecutionId = execution.id,
+            parentStateName = node.name
+        )
+        val initialEvent = ExecutionEvent(
+            id = UuidV7.generate(),
+            executionId = childId,
+            sequenceNum = 1,
+            stateName = childDef.initialState,
+            eventType = EventType.WORKFLOW_STARTED,
+            payload = execution.contextData,
+            createdAt = now
+        )
+        val persistedChild = executionRepository.create(childExec, initialEvent)
+        val childResult = if (persistedChild.status == ExecutionStatus.RUNNING) {
+            runFromCurrentState(persistedChild, childDef)
+        } else {
+            persistedChild
+        }
+
+        if (childResult.status != ExecutionStatus.COMPLETED) {
+            val failed = executionRepository.updateAndAppendEvent(
+                execution = execution.copy(updatedAt = Instant.now()),
+                stateName = node.name,
+                eventType = EventType.STEP_FAILED,
+                payload = buildJsonObject {
+                    put("child_execution_id", JsonPrimitive(childResult.id.toString()))
+                    put("child_status", JsonPrimitive(childResult.status.name))
+                }
+            )
+            return compensationEngine.compensate(
+                failed,
+                definition,
+                "Child workflow '$childName' ended with status '${childResult.status}'"
+            )
+        }
+
+        val overlay = buildJsonObject {
+            put("child_execution_id", JsonPrimitive(childResult.id.toString()))
+            put("child_result", childResult.contextData)
+        }
+        val merged = JsonMerge.merge(execution.contextData, overlay)
+        return executionRepository.updateAndAppendEvent(
+            execution = execution.copy(contextData = merged, updatedAt = Instant.now()),
+            stateName = node.name,
+            eventType = EventType.STEP_OK,
+            payload = overlay
+        )
+    }
+
+    private suspend fun executeMapFanOut(
+        execution: Execution,
+        node: StateNode,
+        definition: WorkflowDefinition
+    ): Execution {
+        val itemsPath = node.itemsPath
+            ?: throw WorkflowValidationException("map state '${node.name}' missing items_path")
+        val itemsEl = extractJsonPath(execution.contextData, itemsPath)
+        val items = (itemsEl as? JsonArray)
+            ?: throw WorkflowValidationException("map state '${node.name}' items_path '$itemsPath' did not resolve to a JSON array")
+
+        val action = node.action
+            ?: throw WorkflowValidationException("map state '${node.name}' currently requires an action spec")
+
+        val sem = Semaphore((node.maxConcurrency ?: 8).coerceIn(1, 64))
+        val results = coroutineScope {
+            items.mapIndexed { idx, elem ->
+                async {
+                    sem.withPermit {
+                        val itemPayload = JsonMerge.merge(
+                            execution.contextData,
+                            buildJsonObject {
+                                put("item", elem)
+                                put("index", JsonPrimitive(idx))
+                            }
+                        )
+                        idx to actionDispatcher.dispatch(
+                            action = action,
+                            executionId = execution.id,
+                            idempotencyKey = "${execution.id}:${node.name}:map-$idx:v${execution.version}",
+                            traceId = execution.traceId,
+                            payload = itemPayload,
+                            fencingToken = execution.version
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val failed = results.firstOrNull { it.second is ActionResult.Failure }
+        if (failed != null) {
+            val err = failed.second as ActionResult.Failure
+            val failurePayload = buildJsonObject {
+                put("failed_index", JsonPrimitive(failed.first))
+                put("error", JsonPrimitive(err.errorMessage))
+            }
+            val updated = executionRepository.updateAndAppendEvent(
+                execution = execution.copy(updatedAt = Instant.now()),
+                stateName = node.name,
+                eventType = EventType.STEP_FAILED,
+                payload = failurePayload
+            )
+            return compensationEngine.compensate(
+                updated,
+                definition,
+                "Map item #${failed.first} in '${node.name}' failed: ${err.errorMessage}"
+            )
+        }
+
+        val mapResults = JsonArray(
+            results.sortedBy { it.first }.map { (it.second as ActionResult.Success).body }
+        )
+        val overlay = buildJsonObject { put("map_results", mapResults) }
+        val merged = JsonMerge.merge(execution.contextData, overlay)
+        return executionRepository.updateAndAppendEvent(
+            execution = execution.copy(contextData = merged, updatedAt = Instant.now()),
+            stateName = node.name,
+            eventType = EventType.STEP_OK,
+            payload = overlay
+        )
+    }
+
+    private fun extractJsonPath(root: JsonObject, path: String): JsonElement? {
+        var curr: JsonElement = root
+        for (segment in path.split('.')) {
+            curr = (curr as? JsonObject)?.get(segment) ?: return null
+        }
+        return curr
     }
 }

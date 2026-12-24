@@ -18,5 +18,7 @@ data class Execution(
     val tenantId: String = "default",
     val version: Long = 1L,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val parentExecutionId: UUID? = null,
+    val parentStateName: String? = null
 )

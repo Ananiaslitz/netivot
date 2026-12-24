@@ -52,13 +52,42 @@ class GraphValidator(
                     )
                 }
             }
+            if (node.type == StateType.TIMER) {
+                if (node.durationMs == null || node.durationMs <= 0) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' timer state '$stateName' must specify positive duration_ms"
+                    )
+                }
+                if (node.onTimeout == null && node.transitions.isEmpty()) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' timer state '$stateName' must declare on_timeout or a transition"
+                    )
+                }
+            }
+            if (node.type == StateType.CHILD_WORKFLOW && node.childWorkflow.isNullOrBlank()) {
+                throw WorkflowValidationException(
+                    "Workflow '${definition.name}' child_workflow state '$stateName' must specify child_workflow"
+                )
+            }
+            if (node.type == StateType.MAP) {
+                if (node.itemsPath.isNullOrBlank()) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' map state '$stateName' must specify items_path"
+                    )
+                }
+                if (node.action == null && node.childWorkflow.isNullOrBlank()) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' map state '$stateName' must specify action or child_workflow"
+                    )
+                }
+            }
 
             if (node.type == StateType.END && (node.transitions.isNotEmpty() || node.onTimeout != null)) {
                 throw WorkflowValidationException(
                     "Workflow '${definition.name}' end state '$stateName' must not declare transitions or on_timeout"
                 )
             }
-            if ((node.type == StateType.TASK || node.type == StateType.PARALLEL) && node.transitions.isEmpty()) {
+            if ((node.type == StateType.TASK || node.type == StateType.PARALLEL || node.type == StateType.CHILD_WORKFLOW || node.type == StateType.MAP) && node.transitions.isEmpty()) {
                 throw WorkflowValidationException(
                     "Workflow '${definition.name}' state '$stateName' must have at least one transition"
                 )
@@ -178,7 +207,9 @@ class GraphValidator(
         for (startState in definition.states.keys) {
             if (visitStates[startState] != VisitState.UNVISITED) continue
             val startNode = definition.states[startState] ?: continue
-            if (startNode.type != StateType.TASK && startNode.type != StateType.PARALLEL) {
+            val isSync = startNode.type == StateType.TASK || startNode.type == StateType.PARALLEL ||
+                startNode.type == StateType.CHILD_WORKFLOW || startNode.type == StateType.MAP
+            if (!isSync || startNode.action?.taskQueue != null) {
                 visitStates[startState] = VisitState.VISITED
                 continue
             }
@@ -199,7 +230,9 @@ class GraphValidator(
                 val target = currentNode.transitions[edgeIndex].target
                 if (target == WorkflowDefinition.COMPENSATE_TARGET) continue
                 val targetNode = definition.states[target] ?: continue
-                if (targetNode.type != StateType.TASK && targetNode.type != StateType.PARALLEL) continue
+                val targetIsSync = targetNode.type == StateType.TASK || targetNode.type == StateType.PARALLEL ||
+                    targetNode.type == StateType.CHILD_WORKFLOW || targetNode.type == StateType.MAP
+                if (!targetIsSync || targetNode.action?.taskQueue != null) continue
 
                 when (visitStates[target]) {
                     VisitState.VISITING -> throw WorkflowValidationException(

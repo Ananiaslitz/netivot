@@ -20,11 +20,13 @@ import java.security.MessageDigest
 @Serializable
 data class YamlActionDto(
     val method: String = "POST",
-    val url: String,
+    val url: String = "",
     @SerialName("timeout_ms")
     val timeoutMs: Long = 5000L,
     val retries: Int = 0,
-    val compensation: YamlActionDto? = null
+    val compensation: YamlActionDto? = null,
+    @SerialName("task_queue")
+    val taskQueue: String? = null
 )
 
 @Serializable
@@ -45,7 +47,15 @@ data class YamlStateDto(
     val onTimeout: String? = null,
     @SerialName("terminal_status")
     val terminalStatus: String? = null,
-    val transitions: List<YamlTransitionDto> = emptyList()
+    val transitions: List<YamlTransitionDto> = emptyList(),
+    @SerialName("duration_ms")
+    val durationMs: Long? = null,
+    @SerialName("child_workflow")
+    val childWorkflow: String? = null,
+    @SerialName("items_path")
+    val itemsPath: String? = null,
+    @SerialName("max_concurrency")
+    val maxConcurrency: Int? = null
 )
 
 @Serializable
@@ -145,6 +155,9 @@ class YamlWorkflowLoader(
                 "task" -> StateType.TASK
                 "async_wait" -> StateType.ASYNC_WAIT
                 "parallel" -> StateType.PARALLEL
+                "timer" -> StateType.TIMER
+                "child_workflow" -> StateType.CHILD_WORKFLOW
+                "map" -> StateType.MAP
                 "end" -> StateType.END
                 else -> throw WorkflowValidationException(
                     "Unknown state type '${stateDto.type}' in state '$stateName' of workflow '${dto.name}'"
@@ -171,7 +184,11 @@ class YamlWorkflowLoader(
                 terminalStatus = terminalStatus,
                 transitions = stateDto.transitions.map {
                     Transition(condition = it.condition, target = it.target)
-                }
+                },
+                durationMs = stateDto.durationMs,
+                childWorkflow = stateDto.childWorkflow,
+                itemsPath = stateDto.itemsPath,
+                maxConcurrency = stateDto.maxConcurrency
             )
         }
 
@@ -209,7 +226,8 @@ class YamlWorkflowLoader(
             url = resolvePlaceholders(url),
             timeoutMs = timeoutMs,
             retries = retries,
-            compensation = compensation?.toDomain()
+            compensation = compensation?.toDomain(),
+            taskQueue = taskQueue?.trim()?.takeIf { it.isNotEmpty() }
         )
     }
 

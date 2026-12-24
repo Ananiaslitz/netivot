@@ -4,15 +4,19 @@ enum class StateType {
     TASK,
     ASYNC_WAIT,
     PARALLEL,
+    TIMER,
+    CHILD_WORKFLOW,
+    MAP,
     END
 }
 
 data class ActionSpec(
     val method: String = "POST",
-    val url: String,
+    val url: String = "",
     val timeoutMs: Long = 5000L,
     val retries: Int = 0,
-    val compensation: ActionSpec? = null
+    val compensation: ActionSpec? = null,
+    val taskQueue: String? = null
 )
 
 data class Transition(
@@ -29,7 +33,11 @@ data class StateNode(
     val timeoutMs: Long? = null,
     val onTimeout: String? = null,
     val terminalStatus: ExecutionStatus? = null,
-    val transitions: List<Transition> = emptyList()
+    val transitions: List<Transition> = emptyList(),
+    val durationMs: Long? = null,
+    val childWorkflow: String? = null,
+    val itemsPath: String? = null,
+    val maxConcurrency: Int? = null
 )
 
 data class InputPropertySchema(

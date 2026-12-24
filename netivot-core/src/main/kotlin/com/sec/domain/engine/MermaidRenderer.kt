@@ -14,6 +14,9 @@ object MermaidRenderer {
                 StateType.TASK -> "$name[\"$name (task)\"]"
                 StateType.PARALLEL -> "$name{{\"$name (parallel)\"}}"
                 StateType.ASYNC_WAIT -> "$name([\"$name (async_wait)\"])"
+                StateType.TIMER -> "$name([\"$name (timer)\"])"
+                StateType.CHILD_WORKFLOW -> "$name[[\"$name (child_workflow)\"]]"
+                StateType.MAP -> "$name{{\"$name (map)\"}}"
                 StateType.END -> "$name(((\"$name (end)\")))"
             }
             sb.appendLine("    $shape")
