@@ -174,6 +174,27 @@ class PostgresOutboxRepository(
         }
     }
 
+    override suspend fun purgePublishedOlderThan(olderThanHours: Int, batchSize: Int): Int = withContext(Dispatchers.IO) {
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(
+                """
+                DELETE FROM workflow_outbox
+                WHERE id IN (
+                    SELECT id FROM workflow_outbox
+                    WHERE status = 'PUBLISHED'
+                      AND published_at <= NOW() - (? * INTERVAL '1 hour')
+                    ORDER BY published_at ASC
+                    LIMIT ?
+                )
+                """.trimIndent()
+            ).use { ps ->
+                ps.setInt(1, olderThanHours.coerceAtLeast(1))
+                ps.setInt(2, batchSize.coerceIn(1, 5000))
+                ps.executeUpdate()
+            }
+        }
+    }
+
     private fun mapOutboxRow(rs: java.sql.ResultSet): OutboxMessage = OutboxMessage(
         id = rs.getObject("id", UUID::class.java),
         executionId = rs.getObject("execution_id", UUID::class.java),

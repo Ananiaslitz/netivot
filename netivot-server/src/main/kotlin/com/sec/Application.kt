@@ -200,7 +200,7 @@ fun Application.secModule(
     val timeoutWorker = TimeoutSchedulerWorker(processTimeoutsUseCase, settings.timeoutPollIntervalMs)
     val reaperWorker = ReaperWorker(processStuckExecutionsUseCase, settings.reaperPollIntervalMs, settings.reaperStaleThresholdMs)
     val outboxWorker = OutboxPublisherWorker(outboxRepository, outboxDispatcher, settings.outboxPollIntervalMs)
-    val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays)
+    val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays, outboxRepository = outboxRepository)
     val kafkaIngressWorker = if (settings.kafkaIngressEnabled && (settings.kafkaIngressConfig != null || settings.kafkaBootstrapServers != null)) {
         val cfg = settings.kafkaIngressConfig ?: KafkaIngressConfig(bootstrapServers = settings.kafkaBootstrapServers!!)
         KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, startSemaphore, appJson)

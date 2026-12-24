@@ -1,6 +1,7 @@
 package com.sec.infrastructure.worker
 
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.OutboxRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,9 @@ class RetentionWorker(
     private val executionRepository: ExecutionRepository,
     private val retentionDays: Int = 90,
     private val pollIntervalMs: Long = 3_600_000L, // 1 hour
-    private val batchSize: Int = 500
+    private val batchSize: Int = 500,
+    private val outboxRepository: OutboxRepository? = null,
+    private val outboxRetentionHours: Int = 24
 ) {
     private val logger = LoggerFactory.getLogger(RetentionWorker::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -33,6 +36,10 @@ class RetentionWorker(
                     val deleted = executionRepository.deleteExpiredTerminalExecutions(retentionDays, batchSize)
                     if (deleted > 0) {
                         logger.info("RetentionWorker purged {} expired terminal executions", deleted)
+                    }
+                    val purgedOutbox = outboxRepository?.purgePublishedOlderThan(outboxRetentionHours, batchSize * 2) ?: 0
+                    if (purgedOutbox > 0) {
+                        logger.info("RetentionWorker purged {} published outbox rows", purgedOutbox)
                     }
                 } catch (e: CancellationException) {
                     throw e
