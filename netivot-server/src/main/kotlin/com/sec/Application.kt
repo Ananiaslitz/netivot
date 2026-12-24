@@ -101,7 +101,10 @@ data class AppSettings(
     val kafkaBootstrapServers: String? = System.getenv("KAFKA_BOOTSTRAP_SERVERS")?.takeIf { it.isNotBlank() },
     val kafkaOutboxTopic: String = System.getenv("KAFKA_OUTBOX_TOPIC")?.takeIf { it.isNotBlank() } ?: "netivot.saga.events",
     val kafkaIngressEnabled: Boolean = System.getenv("KAFKA_INGRESS_ENABLED")?.toBooleanStrictOrNull() ?: (System.getenv("KAFKA_BOOTSTRAP_SERVERS")?.isNotBlank() == true),
-    val kafkaIngressConfig: KafkaIngressConfig? = null
+    val kafkaIngressConfig: KafkaIngressConfig? = null,
+    val workflowsDir: String? = System.getenv("WORKFLOWS_DIR")?.takeIf { it.isNotBlank() },
+    val opaUrl: String? = System.getenv("OPA_URL")?.takeIf { it.isNotBlank() },
+    val grpcPort: Int = System.getenv("GRPC_PORT")?.toIntOrNull() ?: 0
 )
 
 fun main() {
@@ -160,11 +163,13 @@ fun Application.secModule(
         envLookup = { key -> settings.envOverrides[key] ?: System.getenv(key) }
     )
 
-    // Load historical versions from DB first, then load/verify bundled workflows
+    // Load historical versions from DB first, then load/verify bundled workflows + GitOps directory
     val definitions = yamlLoader.loadFromClasspath("workflows")
+    val dirDefinitions = settings.workflowsDir?.let { yamlLoader.loadFromDirectory(it) }.orEmpty()
     runBlocking {
         definitionRepository.loadPersistedVersions { raw -> yamlLoader.parseAndValidate(raw) }
         definitions.forEach { definitionRepository.upsertAndVerify(it) }
+        dirDefinitions.forEach { definitionRepository.upsertAndVerify(it) }
     }
 
     val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson, meterRegistry = prometheusRegistry)
@@ -198,12 +203,26 @@ fun Application.secModule(
         val cfg = settings.kafkaIngressConfig ?: KafkaIngressConfig(bootstrapServers = settings.kafkaBootstrapServers!!)
         KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionSemaphore, appJson)
     } else null
+    val gitOpsWatcher = settings.workflowsDir?.let {
+        com.sec.infrastructure.yaml.GitOpsWorkflowWatcher(it, yamlLoader, definitionRepository)
+    }
+    val policyEvaluator: com.sec.domain.port.PolicyEvaluatorPort = settings.opaUrl?.let {
+        com.sec.infrastructure.security.OpaPolicyEvaluator(it, json = appJson)
+    } ?: com.sec.domain.port.AllowAllPolicyEvaluator
+    val grpcServer = if (settings.grpcPort > 0) {
+        com.sec.interfaces.grpc.NetivotGrpcServer(
+            settings.grpcPort,
+            com.sec.interfaces.grpc.NetivotGrpcService(startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionRepository, appJson)
+        )
+    } else null
 
     if (settings.startTimeoutWorker) monitor.subscribe(ApplicationStarted) { timeoutWorker.start() }
     if (settings.startReaperWorker) monitor.subscribe(ApplicationStarted) { reaperWorker.start() }
     if (settings.startOutboxWorker) monitor.subscribe(ApplicationStarted) { outboxWorker.start() }
     if (settings.startRetentionWorker) monitor.subscribe(ApplicationStarted) { retentionWorker.start() }
     if (kafkaIngressWorker != null) monitor.subscribe(ApplicationStarted) { kafkaIngressWorker.start() }
+    if (gitOpsWatcher != null) monitor.subscribe(ApplicationStarted) { gitOpsWatcher.start() }
+    if (grpcServer != null) monitor.subscribe(ApplicationStarted) { grpcServer.start() }
 
     monitor.subscribe(ApplicationStopping) {
         timeoutWorker.stop()
@@ -211,6 +230,8 @@ fun Application.secModule(
         outboxWorker.stop()
         retentionWorker.stop()
         kafkaIngressWorker?.stop()
+        gitOpsWatcher?.stop()
+        grpcServer?.stop()
         if (outboxDispatcher is AutoCloseable) runCatching { outboxDispatcher.close() }
         runCatching { otelSdk?.shutdown() }
     }
@@ -253,7 +274,7 @@ fun Application.secModule(
         docsRoutes()
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson, tenantRateLimiter)
         executionQueryRoutes(executionRepository)
-        adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository)
+        adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository, policyEvaluator)
         tenantRoutes(tenantUseCase)
         featureFlagRoutes(featureFlagUseCase)
     }
