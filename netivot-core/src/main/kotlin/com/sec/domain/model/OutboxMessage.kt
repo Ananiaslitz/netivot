@@ -19,5 +19,6 @@ data class OutboxMessage(
     val status: OutboxStatus,
     val attempts: Int,
     val createdAt: Instant,
-    val publishedAt: Instant? = null
+    val publishedAt: Instant? = null,
+    val claimedAt: Instant? = null
 )

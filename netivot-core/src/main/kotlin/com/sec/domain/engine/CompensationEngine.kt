@@ -12,6 +12,8 @@ import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.slf4j.LoggerFactory
 import java.time.Instant
 
@@ -45,17 +47,21 @@ class CompensationEngine(
         )
 
         val allEvents = executionRepository.findEvents(execution.id)
-        val alreadyCompensatedStates = allEvents
+        val compensatedStepKeys = allEvents
             .filter { it.eventType == EventType.COMPENSATED && it.payload.isNotEmpty() }
-            .map { it.stateName }
+            .map { ev ->
+                val seq = (ev.payload["compensated_seq"] as? JsonPrimitive)?.intOrNull
+                if (seq != null) "${ev.stateName}:$seq" else ev.stateName
+            }
             .toSet()
 
         val completedSteps = executionRepository.findCompletedStepsDescending(execution.id)
         val stepCounts = completedSteps.groupingBy { it.stateName }.eachCount()
 
         for (stepEvent in completedSteps) {
-            if (stepEvent.stateName in alreadyCompensatedStates) {
-                logger.info("Skipping already compensated step '{}' for executionId={}", stepEvent.stateName, execution.id)
+            val stepKey = "${stepEvent.stateName}:${stepEvent.sequenceNum}"
+            if (stepKey in compensatedStepKeys || stepEvent.stateName in compensatedStepKeys) {
+                logger.info("Skipping already compensated step '{}' (seq={}) for executionId={}", stepEvent.stateName, stepEvent.sequenceNum, execution.id)
                 continue
             }
 

@@ -346,7 +346,7 @@ class SagaEngine(
             payload = JsonObject(emptyMap())
         )
 
-        val idempotencyKey = "${execution.id}:${node.name}"
+        val idempotencyKey = "${execution.id}:${node.name}:v${execution.version}"
         val startMs = System.currentTimeMillis()
         val result = actionDispatcher.dispatch(
             action = action,
