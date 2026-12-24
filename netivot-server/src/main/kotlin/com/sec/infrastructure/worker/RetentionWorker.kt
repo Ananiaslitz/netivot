@@ -36,14 +36,29 @@ class RetentionWorker(
             while (isActive) {
                 try {
                     if (retentionDays > 0) {
-                        val deleted = executionRepository.deleteExpiredTerminalExecutions(retentionDays, batchSize)
-                        if (deleted > 0) {
-                            logger.info("RetentionWorker purged {} expired terminal executions", deleted)
+                        var totalDeleted = 0
+                        var loops = 0
+                        do {
+                            val deleted = executionRepository.deleteExpiredTerminalExecutions(retentionDays, batchSize)
+                            totalDeleted += deleted
+                            loops++
+                        } while (deleted == batchSize && loops < 20)
+                        if (totalDeleted > 0) {
+                            logger.info("RetentionWorker purged {} expired terminal executions", totalDeleted)
                         }
                     }
-                    val purgedOutbox = outboxRepository?.purgePublishedOlderThan(outboxRetentionHours, batchSize * 2) ?: 0
-                    if (purgedOutbox > 0) {
-                        logger.info("RetentionWorker purged {} published outbox rows", purgedOutbox)
+                    if (outboxRepository != null) {
+                        var totalOutbox = 0
+                        var loops = 0
+                        val outboxBatch = batchSize * 2
+                        do {
+                            val purged = outboxRepository.purgePublishedOlderThan(outboxRetentionHours, outboxBatch)
+                            totalOutbox += purged
+                            loops++
+                        } while (purged == outboxBatch && loops < 20)
+                        if (totalOutbox > 0) {
+                            logger.info("RetentionWorker purged {} published outbox rows", totalOutbox)
+                        }
                     }
                     auditLogRepository?.ensureNextMonthlyPartition()
                 } catch (e: CancellationException) {

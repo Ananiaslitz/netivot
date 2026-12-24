@@ -26,7 +26,7 @@ interface ExecutionRepository {
         payload: JsonObject,
         idempotencyKey: String?
     ): Execution? = updateAndAppendEvent(execution, stateName, EventType.ASYNC_RESUMED, payload)
-    suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean = false
+    suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID, tenantId: String = "default"): Boolean = false
     suspend fun renewLease(executionId: UUID, expectedVersion: Long): Boolean = false
     suspend fun claimExpiredExecutions(limit: Int = 50): List<Execution>
     suspend fun claimStuckExecutions(staleThresholdMs: Long, limit: Int = 50): List<Execution>
@@ -36,7 +36,9 @@ interface ExecutionRepository {
         tenantId: String? = null,
         query: String? = null,
         limit: Int = 50,
-        offset: Int = 0
+        offset: Int = 0,
+        cursorCreatedAt: java.time.Instant? = null,
+        cursorId: UUID? = null
     ): List<Execution>
     suspend fun countByStatus(
         workflowName: String? = null,

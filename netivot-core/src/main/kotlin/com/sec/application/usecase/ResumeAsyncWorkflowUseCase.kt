@@ -41,7 +41,7 @@ class ResumeAsyncWorkflowUseCase(
             throw ExecutionNotFoundException("Execution with correlationId '$correlationId' not found")
         }
 
-        if (!idempotencyKey.isNullOrBlank() && executionRepository.hasResumeIdempotency(idempotencyKey, execution.id)) {
+        if (!idempotencyKey.isNullOrBlank() && executionRepository.hasResumeIdempotency(idempotencyKey, execution.id, execution.tenantId)) {
             return execution
         }
 

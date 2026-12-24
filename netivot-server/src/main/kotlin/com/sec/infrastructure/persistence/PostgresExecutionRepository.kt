@@ -298,14 +298,15 @@ class PostgresExecutionRepository(
         )
     }
 
-    override suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID): Boolean {
+    override suspend fun hasResumeIdempotency(idempotencyKey: String, executionId: UUID, tenantId: String): Boolean {
         return withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
                 conn.prepareStatement(
-                    "SELECT 1 FROM resume_idempotency WHERE idempotency_key = ? AND execution_id = ?"
+                    "SELECT 1 FROM resume_idempotency WHERE tenant_id = ? AND idempotency_key = ? AND execution_id = ?"
                 ).use { ps ->
-                    ps.setString(1, idempotencyKey)
-                    ps.setObject(2, executionId)
+                    ps.setString(1, tenantId)
+                    ps.setString(2, idempotencyKey)
+                    ps.setObject(3, executionId)
                     ps.executeQuery().use { rs -> rs.next() }
                 }
             }
@@ -440,13 +441,19 @@ class PostgresExecutionRepository(
         tenantId: String?,
         query: String?,
         limit: Int,
-        offset: Int
+        offset: Int,
+        cursorCreatedAt: Instant?,
+        cursorId: UUID?
     ): List<Execution> {
         return withContext(Dispatchers.IO) {
             val conditions = mutableListOf<String>()
             if (status != null) conditions.add("status = ?")
             if (!workflowName.isNullOrBlank()) conditions.add("workflow_name = ?")
             if (!tenantId.isNullOrBlank()) conditions.add("tenant_id = ?")
+            val useKeyset = cursorCreatedAt != null && cursorId != null
+            if (useKeyset) {
+                conditions.add("(created_at, id) < (?, ?)")
+            }
             val trimmedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
             val queryUuid = trimmedQuery?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             if (trimmedQuery != null) {
@@ -457,6 +464,7 @@ class PostgresExecutionRepository(
                 }
             }
             val whereClause = if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
+            val paginationClause = if (useKeyset) "LIMIT ?" else "LIMIT ? OFFSET ?"
 
             dataSource.connection.use { conn ->
                 conn.prepareStatement(
@@ -467,13 +475,17 @@ class PostgresExecutionRepository(
                     FROM workflow_executions
                     $whereClause
                     ORDER BY created_at DESC, id DESC
-                    LIMIT ? OFFSET ?
+                    $paginationClause
                     """.trimIndent()
                 ).use { ps ->
                     var idx = 1
                     if (status != null) ps.setString(idx++, status.name)
                     if (!workflowName.isNullOrBlank()) ps.setString(idx++, workflowName)
                     if (!tenantId.isNullOrBlank()) ps.setString(idx++, tenantId)
+                    if (useKeyset) {
+                        ps.setTimestamp(idx++, Timestamp.from(cursorCreatedAt))
+                        ps.setObject(idx++, cursorId)
+                    }
                     if (trimmedQuery != null) {
                         val pattern = "%$trimmedQuery%"
                         if (queryUuid != null) {
@@ -483,7 +495,9 @@ class PostgresExecutionRepository(
                         ps.setString(idx++, pattern)
                     }
                     ps.setInt(idx++, limit.coerceIn(1, 200))
-                    ps.setInt(idx, offset.coerceAtLeast(0))
+                    if (!useKeyset) {
+                        ps.setInt(idx, offset.coerceAtLeast(0))
+                    }
                     ps.executeQuery().use { rs ->
                         buildList {
                             while (rs.next()) add(rs.toExecution())

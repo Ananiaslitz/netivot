@@ -30,14 +30,34 @@ class PostgresOutboxRepository(
                         """
                         SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
                         FROM workflow_outbox
-                        WHERE status = 'PENDING'
-                           OR (status = 'PROCESSING' AND claimed_at <= NOW() - INTERVAL '60 seconds')
+                        WHERE id IN (
+                            SELECT id FROM (
+                                (
+                                    SELECT id, created_at
+                                    FROM workflow_outbox
+                                    WHERE status = 'PENDING'
+                                    ORDER BY created_at ASC
+                                    LIMIT ?
+                                )
+                                UNION ALL
+                                (
+                                    SELECT id, created_at
+                                    FROM workflow_outbox
+                                    WHERE status = 'PROCESSING' AND claimed_at <= NOW() - INTERVAL '60 seconds'
+                                    ORDER BY created_at ASC
+                                    LIMIT ?
+                                )
+                            ) AS candidates
+                            ORDER BY created_at ASC
+                            LIMIT ?
+                        )
                         ORDER BY created_at ASC
                         FOR UPDATE SKIP LOCKED
-                        LIMIT ?
                         """.trimIndent()
                     ).use { ps ->
                         ps.setInt(1, limit)
+                        ps.setInt(2, limit)
+                        ps.setInt(3, limit)
                         ps.executeQuery().use { rs ->
                             buildList {
                                 while (rs.next()) {
@@ -159,7 +179,7 @@ class PostgresOutboxRepository(
                 conn.prepareStatement(
                     """
                     UPDATE workflow_outbox
-                    SET status = 'PENDING', attempts = 0, claimed_at = NULL
+                    SET status = 'PENDING', attempts = 0, claimed_at = NULL, fencing_token = NULL
                     WHERE id = ? AND status = 'DEAD_LETTER'
                     """.trimIndent()
                 ).use { ps ->
@@ -170,7 +190,7 @@ class PostgresOutboxRepository(
                 conn.prepareStatement(
                     """
                     UPDATE workflow_outbox
-                    SET status = 'PENDING', attempts = 0, claimed_at = NULL
+                    SET status = 'PENDING', attempts = 0, claimed_at = NULL, fencing_token = NULL
                     WHERE id IN (
                         SELECT id FROM workflow_outbox
                         WHERE status = 'DEAD_LETTER'
