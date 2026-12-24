@@ -194,7 +194,7 @@ class KtorActionDispatcher(
         } else {
             ActionResult.Failure(
                 statusCode = response.status.value,
-                errorMessage = "HTTP ${response.status.value} from ${action.url}: $bodyText",
+                errorMessage = "HTTP ${response.status.value} from ${action.url}: ${bodyText.take(1024)}",
                 body = parsedBody
             )
         }

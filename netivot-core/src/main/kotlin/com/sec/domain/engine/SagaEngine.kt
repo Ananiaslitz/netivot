@@ -269,18 +269,28 @@ class SagaEngine(
         definition: WorkflowDefinition
     ): Execution? {
         val results = coroutineScope {
-            node.branches.mapIndexed { idx, branch ->
-                async {
-                    idx to actionDispatcher.dispatch(
-                        action = branch,
-                        executionId = execution.id,
-                        idempotencyKey = "${execution.id}:${node.name}:branch-$idx",
-                        traceId = execution.traceId,
-                        payload = execution.contextData,
-                        fencingToken = execution.version
-                    )
+            val heartbeatJob = launch {
+                while (isActive) {
+                    delay(leaseHeartbeatIntervalMs)
+                    runCatching { executionRepository.renewLease(execution.id, execution.version) }
                 }
-            }.awaitAll()
+            }
+            try {
+                node.branches.mapIndexed { idx, branch ->
+                    async {
+                        idx to actionDispatcher.dispatch(
+                            action = branch,
+                            executionId = execution.id,
+                            idempotencyKey = "${execution.id}:${node.name}:branch-$idx:v${execution.version}",
+                            traceId = execution.traceId,
+                            payload = execution.contextData,
+                            fencingToken = execution.version
+                        )
+                    }
+                }.awaitAll()
+            } finally {
+                heartbeatJob.cancel()
+            }
         }
 
         var currentExec = execution

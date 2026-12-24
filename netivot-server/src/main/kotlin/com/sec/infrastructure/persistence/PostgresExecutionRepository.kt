@@ -369,23 +369,6 @@ class PostgresExecutionRepository(
                         }
                         ps.executeBatch()
                     }
-                    conn.prepareStatement(
-                        """
-                        INSERT INTO workflow_events (id, execution_id, sequence_num, state_name, event_type, payload, created_at)
-                        SELECT ?, ?, COALESCE((SELECT MAX(sequence_num) FROM workflow_events WHERE execution_id = ?), 0) + 1,
-                               ?, 'TIMED_OUT', '{"reason":"async_wait_expired"}'::jsonb, ?
-                        """.trimIndent()
-                    ).use { ps ->
-                        for (exec in claimed) {
-                            ps.setObject(1, UuidV7.generate())
-                            ps.setObject(2, exec.id)
-                            ps.setObject(3, exec.id)
-                            ps.setString(4, exec.currentState)
-                            ps.setTimestamp(5, Timestamp.from(now))
-                            ps.addBatch()
-                        }
-                        ps.executeBatch()
-                    }
                 }
 
                 claimed.map {

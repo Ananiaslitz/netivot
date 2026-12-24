@@ -28,14 +28,16 @@ class RetentionWorker(
     private var job: Job? = null
 
     fun start() {
-        if (job?.isActive == true || retentionDays <= 0) return
-        logger.info("Starting RetentionWorker retentionDays={} pollIntervalMs={}", retentionDays, pollIntervalMs)
+        if (job?.isActive == true) return
+        logger.info("Starting RetentionWorker retentionDays={} outboxRetentionHours={} pollIntervalMs={}", retentionDays, outboxRetentionHours, pollIntervalMs)
         job = scope.launch {
             while (isActive) {
                 try {
-                    val deleted = executionRepository.deleteExpiredTerminalExecutions(retentionDays, batchSize)
-                    if (deleted > 0) {
-                        logger.info("RetentionWorker purged {} expired terminal executions", deleted)
+                    if (retentionDays > 0) {
+                        val deleted = executionRepository.deleteExpiredTerminalExecutions(retentionDays, batchSize)
+                        if (deleted > 0) {
+                            logger.info("RetentionWorker purged {} expired terminal executions", deleted)
+                        }
                     }
                     val purgedOutbox = outboxRepository?.purgePublishedOlderThan(outboxRetentionHours, batchSize * 2) ?: 0
                     if (purgedOutbox > 0) {
