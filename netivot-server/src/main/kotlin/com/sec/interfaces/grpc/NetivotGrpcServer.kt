@@ -4,6 +4,9 @@ import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
 import com.sec.application.usecase.StartWorkflowUseCase
 import com.sec.contracts.ExecutionDetailsResponse
 import com.sec.domain.model.ExecutionNotFoundException
+import com.sec.domain.model.InvalidExecutionStateException
+import com.sec.domain.model.OptimisticLockException
+import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.ExecutionRepository
 import com.sec.interfaces.rest.toResponse
 import com.sec.interfaces.rest.toSnapshotResponse
@@ -21,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -60,10 +65,24 @@ class NetivotGrpcService(
     private val startWorkflowUseCase: StartWorkflowUseCase,
     private val resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,
     private val executionRepository: ExecutionRepository,
-    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
+    maxConcurrentRpcs: Int = 64
 ) : BindableService {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val rpcSemaphore = Semaphore(maxConcurrentRpcs)
+
+    private fun mapGrpcError(e: Exception): io.grpc.StatusRuntimeException {
+        val status = when (e) {
+            is ExecutionNotFoundException, is WorkflowNotFoundException -> Status.NOT_FOUND
+            is InvalidExecutionStateException -> Status.FAILED_PRECONDITION
+            is OptimisticLockException -> Status.ABORTED
+            is SecurityException -> Status.PERMISSION_DENIED
+            is IllegalArgumentException -> Status.INVALID_ARGUMENT
+            else -> Status.INTERNAL
+        }
+        return status.withDescription(e.message).asRuntimeException()
+    }
 
     fun shutdownScope() {
         scope.cancel()
@@ -76,24 +95,26 @@ class NetivotGrpcService(
                 ServerCalls.asyncUnaryCall { raw, observer ->
                     scope.launch {
                         try {
-                            val req = json.decodeFromString(GrpcStartRequest.serializer(), raw)
-                            val result = startWorkflowUseCase.execute(
-                                workflowName = req.workflowName,
-                                idempotencyKey = req.idempotencyKey,
-                                correlationId = req.correlationId,
-                                initialPayload = req.payload,
-                                traceId = req.traceId,
-                                tenantId = req.tenantId
-                            )
-                            observer.onNext(
-                                json.encodeToString(
-                                    com.sec.contracts.ExecutionSnapshotResponse.serializer(),
-                                    result.execution.toSnapshotResponse()
+                            rpcSemaphore.withPermit {
+                                val req = json.decodeFromString(GrpcStartRequest.serializer(), raw)
+                                val result = startWorkflowUseCase.execute(
+                                    workflowName = req.workflowName,
+                                    idempotencyKey = req.idempotencyKey,
+                                    correlationId = req.correlationId,
+                                    initialPayload = req.payload,
+                                    traceId = req.traceId,
+                                    tenantId = req.tenantId
                                 )
-                            )
-                            observer.onCompleted()
+                                observer.onNext(
+                                    json.encodeToString(
+                                        com.sec.contracts.ExecutionSnapshotResponse.serializer(),
+                                        result.execution.toSnapshotResponse()
+                                    )
+                                )
+                                observer.onCompleted()
+                            }
                         } catch (e: Exception) {
-                            observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
+                            observer.onError(mapGrpcError(e))
                         }
                     }
                 }
@@ -103,23 +124,25 @@ class NetivotGrpcService(
                 ServerCalls.asyncUnaryCall { raw, observer ->
                     scope.launch {
                         try {
-                            val req = json.decodeFromString(GrpcResumeRequest.serializer(), raw)
-                            val exec = resumeAsyncWorkflowUseCase.execute(
-                                correlationId = req.correlationId,
-                                event = req.event,
-                                data = req.data,
-                                idempotencyKey = req.idempotencyKey,
-                                tenantId = req.tenantId
-                            )
-                            observer.onNext(
-                                json.encodeToString(
-                                    com.sec.contracts.ExecutionSnapshotResponse.serializer(),
-                                    exec.toSnapshotResponse()
+                            rpcSemaphore.withPermit {
+                                val req = json.decodeFromString(GrpcResumeRequest.serializer(), raw)
+                                val exec = resumeAsyncWorkflowUseCase.execute(
+                                    correlationId = req.correlationId,
+                                    event = req.event,
+                                    data = req.data,
+                                    idempotencyKey = req.idempotencyKey,
+                                    tenantId = req.tenantId
                                 )
-                            )
-                            observer.onCompleted()
+                                observer.onNext(
+                                    json.encodeToString(
+                                        com.sec.contracts.ExecutionSnapshotResponse.serializer(),
+                                        exec.toSnapshotResponse()
+                                    )
+                                )
+                                observer.onCompleted()
+                            }
                         } catch (e: Exception) {
-                            observer.onError(Status.FAILED_PRECONDITION.withDescription(e.message).asRuntimeException())
+                            observer.onError(mapGrpcError(e))
                         }
                     }
                 }
@@ -129,24 +152,24 @@ class NetivotGrpcService(
                 ServerCalls.asyncUnaryCall { raw, observer ->
                     scope.launch {
                         try {
-                            val req = json.decodeFromString(GrpcGetExecutionRequest.serializer(), raw)
-                            val id = UUID.fromString(req.executionId)
-                            val exec = executionRepository.findById(id)
-                                ?: throw ExecutionNotFoundException("Execution '$id' not found")
-                            if (req.tenantId != null && exec.tenantId != req.tenantId) {
-                                throw ExecutionNotFoundException("Execution '$id' not found")
+                            rpcSemaphore.withPermit {
+                                val req = json.decodeFromString(GrpcGetExecutionRequest.serializer(), raw)
+                                val id = UUID.fromString(req.executionId)
+                                val exec = executionRepository.findById(id)
+                                    ?: throw ExecutionNotFoundException("Execution '$id' not found")
+                                if (req.tenantId != null && exec.tenantId != req.tenantId) {
+                                    throw ExecutionNotFoundException("Execution '$id' not found")
+                                }
+                                val events = executionRepository.findEvents(id)
+                                val details = ExecutionDetailsResponse(
+                                    execution = exec.toSnapshotResponse(),
+                                    events = events.map { it.toResponse() }
+                                )
+                                observer.onNext(json.encodeToString(ExecutionDetailsResponse.serializer(), details))
+                                observer.onCompleted()
                             }
-                            val events = executionRepository.findEvents(id)
-                            val details = ExecutionDetailsResponse(
-                                execution = exec.toSnapshotResponse(),
-                                events = events.map { it.toResponse() }
-                            )
-                            observer.onNext(json.encodeToString(ExecutionDetailsResponse.serializer(), details))
-                            observer.onCompleted()
-                        } catch (e: ExecutionNotFoundException) {
-                            observer.onError(Status.NOT_FOUND.withDescription(e.message).asRuntimeException())
                         } catch (e: Exception) {
-                            observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
+                            observer.onError(mapGrpcError(e))
                         }
                     }
                 }

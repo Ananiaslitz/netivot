@@ -20,8 +20,10 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -186,7 +188,8 @@ class KtorActionDispatcher(
             }
         }
 
-        val bodyText = response.bodyAsText()
+        val bodyBytes = response.bodyAsChannel().readRemaining(MAX_RESPONSE_BYTES).readByteArray()
+        val bodyText = bodyBytes.toString(Charsets.UTF_8)
         val parsedBody = parseJsonObjectOrEmpty(bodyText)
 
         if (response.status.isSuccess()) {
@@ -211,6 +214,7 @@ class KtorActionDispatcher(
 
     companion object {
         private const val MAX_CIRCUIT_BREAKER_HOSTS = 256
+        private const val MAX_RESPONSE_BYTES = 1_048_576L // 1 MB cap against OOM from huge downstream responses
         private val W3C_TRACEPARENT_REGEX = Regex("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
 
         fun defaultCircuitBreakerRegistry(): CircuitBreakerRegistry {

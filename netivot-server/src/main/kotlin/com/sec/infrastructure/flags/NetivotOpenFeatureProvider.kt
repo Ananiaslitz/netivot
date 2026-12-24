@@ -8,6 +8,10 @@ import dev.openfeature.sdk.ProviderEvaluation
 import dev.openfeature.sdk.Reason
 import dev.openfeature.sdk.Structure
 import dev.openfeature.sdk.Value
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -22,14 +26,48 @@ import kotlinx.serialization.json.intOrNull
  * CNCF OpenFeature FeatureProvider backed by Netivot's deterministic FeatureFlagUseCase.
  */
 class NetivotOpenFeatureProvider(
-    private val featureFlagUseCase: FeatureFlagUseCase
+    private val featureFlagUseCase: FeatureFlagUseCase,
+    private val cacheTtlMs: Long = 2_000L
 ) : FeatureProvider {
+
+    private data class CachedEntry(
+        val flags: Map<String, com.sec.domain.model.FlagEvaluationResult>,
+        val expiresAtMs: Long
+    )
+
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedEntry>()
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun resolveCached(
+        tenantId: String,
+        corrId: String,
+        payload: JsonObject
+    ): Map<String, com.sec.domain.model.FlagEvaluationResult> {
+        val now = System.currentTimeMillis()
+        val cacheKey = "$tenantId:$corrId"
+        val existing = cache[cacheKey]
+        if (existing != null) {
+            if (now >= existing.expiresAtMs) {
+                refreshScope.launch {
+                    runCatching {
+                        val fresh = featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload)
+                        cache[cacheKey] = CachedEntry(fresh, System.currentTimeMillis() + cacheTtlMs)
+                    }
+                }
+            }
+            return existing.flags
+        }
+        val loaded = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }
+        if (cache.size >= 2048) cache.clear()
+        cache[cacheKey] = CachedEntry(loaded, now + cacheTtlMs)
+        return loaded
+    }
 
     override fun getMetadata(): Metadata = Metadata { "Netivot Deterministic Feature Flag Provider" }
 
     override fun getBooleanEvaluation(key: String, defaultValue: Boolean, ctx: EvaluationContext?): ProviderEvaluation<Boolean> {
         val (tenantId, corrId, payload) = extractContext(ctx)
-        val res = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }[key]
+        val res = resolveCached(tenantId, corrId, payload)[key]
             ?: return fallback(defaultValue)
         val boolVal = (res.value as? JsonPrimitive)?.booleanOrNull ?: return fallback(defaultValue)
         return ProviderEvaluation.builder<Boolean>()
@@ -41,7 +79,7 @@ class NetivotOpenFeatureProvider(
 
     override fun getStringEvaluation(key: String, defaultValue: String, ctx: EvaluationContext?): ProviderEvaluation<String> {
         val (tenantId, corrId, payload) = extractContext(ctx)
-        val res = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }[key]
+        val res = resolveCached(tenantId, corrId, payload)[key]
             ?: return fallback(defaultValue)
         val strVal = (res.value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return fallback(defaultValue)
         return ProviderEvaluation.builder<String>()
@@ -53,7 +91,7 @@ class NetivotOpenFeatureProvider(
 
     override fun getIntegerEvaluation(key: String, defaultValue: Int, ctx: EvaluationContext?): ProviderEvaluation<Int> {
         val (tenantId, corrId, payload) = extractContext(ctx)
-        val res = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }[key]
+        val res = resolveCached(tenantId, corrId, payload)[key]
             ?: return fallback(defaultValue)
         val intVal = (res.value as? JsonPrimitive)?.intOrNull ?: return fallback(defaultValue)
         return ProviderEvaluation.builder<Int>()
@@ -65,7 +103,7 @@ class NetivotOpenFeatureProvider(
 
     override fun getDoubleEvaluation(key: String, defaultValue: Double, ctx: EvaluationContext?): ProviderEvaluation<Double> {
         val (tenantId, corrId, payload) = extractContext(ctx)
-        val res = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }[key]
+        val res = resolveCached(tenantId, corrId, payload)[key]
             ?: return fallback(defaultValue)
         val dblVal = (res.value as? JsonPrimitive)?.doubleOrNull ?: return fallback(defaultValue)
         return ProviderEvaluation.builder<Double>()
@@ -77,7 +115,7 @@ class NetivotOpenFeatureProvider(
 
     override fun getObjectEvaluation(key: String, defaultValue: Value, ctx: EvaluationContext?): ProviderEvaluation<Value> {
         val (tenantId, corrId, payload) = extractContext(ctx)
-        val res = runBlocking { featureFlagUseCase.resolveFlagsDetailed(tenantId, corrId, payload) }[key]
+        val res = resolveCached(tenantId, corrId, payload)[key]
             ?: return fallback(defaultValue)
         return ProviderEvaluation.builder<Value>()
             .value(toOpenFeatureValue(res.value))
