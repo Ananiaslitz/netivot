@@ -1,5 +1,6 @@
 package com.sec.infrastructure.worker
 
+import com.sec.domain.port.AuditLogRepository
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.OutboxRepository
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,8 @@ class RetentionWorker(
     private val pollIntervalMs: Long = 3_600_000L, // 1 hour
     private val batchSize: Int = 500,
     private val outboxRepository: OutboxRepository? = null,
-    private val outboxRetentionHours: Int = 24
+    private val outboxRetentionHours: Int = 24,
+    private val auditLogRepository: AuditLogRepository? = null
 ) {
     private val logger = LoggerFactory.getLogger(RetentionWorker::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,6 +45,7 @@ class RetentionWorker(
                     if (purgedOutbox > 0) {
                         logger.info("RetentionWorker purged {} published outbox rows", purgedOutbox)
                     }
+                    auditLogRepository?.ensureNextMonthlyPartition()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

@@ -3,6 +3,7 @@ package com.sec.infrastructure.persistence
 import com.sec.domain.model.EventType
 import com.sec.domain.model.OutboxMessage
 import com.sec.domain.model.OutboxStatus
+import com.sec.domain.model.UuidV7
 import com.sec.domain.port.OutboxRepository
 import com.sec.infrastructure.security.SensitiveDataProtector
 import kotlinx.coroutines.Dispatchers
@@ -47,12 +48,13 @@ class PostgresOutboxRepository(
                     }
 
                     val now = Instant.now()
+                    val tokens = claimed.associate { it.id to UuidV7.generate() }
                     if (claimed.isNotEmpty()) {
                         conn.prepareStatement(
-                            "UPDATE workflow_outbox SET status = 'PROCESSING', claimed_at = ? WHERE id = ?"
+                            "UPDATE workflow_outbox SET status = 'PROCESSING', claimed_at = NOW(), fencing_token = ? WHERE id = ?"
                         ).use { ps ->
                             for (msg in claimed) {
-                                ps.setTimestamp(1, Timestamp.from(now))
+                                ps.setObject(1, tokens.getValue(msg.id))
                                 ps.setObject(2, msg.id)
                                 ps.addBatch()
                             }
@@ -61,7 +63,13 @@ class PostgresOutboxRepository(
                     }
 
                     conn.commit()
-                    claimed.map { it.copy(status = OutboxStatus.PROCESSING, claimedAt = now) }
+                    claimed.map {
+                        it.copy(
+                            status = OutboxStatus.PROCESSING,
+                            claimedAt = now,
+                            fencingToken = tokens.getValue(it.id)
+                        )
+                    }
                 } catch (e: Exception) {
                     runCatching { conn.rollback() }
                     throw e
@@ -72,48 +80,52 @@ class PostgresOutboxRepository(
         }
     }
 
-    override suspend fun markPublished(id: UUID, claimedAt: Instant?) {
+    override suspend fun markPublished(id: UUID, claimedAt: Instant?, fencingToken: UUID?) {
         withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
-                val sql = if (claimedAt != null) {
-                    "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = ? WHERE id = ? AND status = 'PROCESSING' AND claimed_at = ?"
-                } else {
-                    "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = ? WHERE id = ? AND status = 'PROCESSING'"
+                val sql = when {
+                    fencingToken != null ->
+                        "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = NOW(), fencing_token = NULL WHERE id = ? AND status = 'PROCESSING' AND fencing_token = ?"
+                    claimedAt != null ->
+                        "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = NOW(), fencing_token = NULL WHERE id = ? AND status = 'PROCESSING' AND claimed_at = ?"
+                    else ->
+                        "UPDATE workflow_outbox SET status = 'PUBLISHED', published_at = NOW(), fencing_token = NULL WHERE id = ? AND status = 'PROCESSING'"
                 }
                 conn.prepareStatement(sql).use { ps ->
-                    ps.setTimestamp(1, Timestamp.from(Instant.now()))
-                    ps.setObject(2, id)
-                    if (claimedAt != null) ps.setTimestamp(3, Timestamp.from(claimedAt))
+                    ps.setObject(1, id)
+                    when {
+                        fencingToken != null -> ps.setObject(2, fencingToken)
+                        claimedAt != null -> ps.setTimestamp(2, Timestamp.from(claimedAt))
+                    }
                     ps.executeUpdate()
                 }
             }
         }
     }
 
-    override suspend fun markFailedAttempt(id: UUID, maxAttempts: Int, claimedAt: Instant?) {
+    override suspend fun markFailedAttempt(id: UUID, maxAttempts: Int, claimedAt: Instant?, fencingToken: UUID?) {
         withContext(Dispatchers.IO) {
             dataSource.connection.use { conn ->
-                val sql = if (claimedAt != null) {
-                    """
-                    UPDATE workflow_outbox
-                    SET attempts = attempts + 1,
-                        claimed_at = NULL,
-                        status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
-                    WHERE id = ? AND status = 'PROCESSING' AND claimed_at = ?
-                    """.trimIndent()
-                } else {
-                    """
-                    UPDATE workflow_outbox
-                    SET attempts = attempts + 1,
-                        claimed_at = NULL,
-                        status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
-                    WHERE id = ? AND status = 'PROCESSING'
-                    """.trimIndent()
+                val extraFilter = when {
+                    fencingToken != null -> " AND fencing_token = ?"
+                    claimedAt != null -> " AND claimed_at = ?"
+                    else -> ""
                 }
+                val sql = """
+                    UPDATE workflow_outbox
+                    SET attempts = attempts + 1,
+                        claimed_at = NULL,
+                        fencing_token = NULL,
+                        status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
+                    WHERE id = ? AND status = 'PROCESSING'$extraFilter
+                """.trimIndent()
                 conn.prepareStatement(sql).use { ps ->
                     ps.setInt(1, maxAttempts)
                     ps.setObject(2, id)
-                    if (claimedAt != null) ps.setTimestamp(3, Timestamp.from(claimedAt))
+                    when {
+                        fencingToken != null -> ps.setObject(3, fencingToken)
+                        claimedAt != null -> ps.setTimestamp(3, Timestamp.from(claimedAt))
+                    }
                     ps.executeUpdate()
                 }
             }

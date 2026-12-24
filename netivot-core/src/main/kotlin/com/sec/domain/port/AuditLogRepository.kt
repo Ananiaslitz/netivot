@@ -19,4 +19,5 @@ data class AuditEntry(
 interface AuditLogRepository {
     suspend fun record(entry: AuditEntry)
     suspend fun list(tenantId: String? = null, limit: Int = 50): List<AuditEntry>
+    suspend fun ensureNextMonthlyPartition() {}
 }

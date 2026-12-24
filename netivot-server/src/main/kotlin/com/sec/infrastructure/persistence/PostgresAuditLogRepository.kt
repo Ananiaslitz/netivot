@@ -74,4 +74,15 @@ class PostgresAuditLogRepository(
             }
         }
     }
+
+    override suspend fun ensureNextMonthlyPartition() {
+        withContext(Dispatchers.IO) {
+            dataSource.connection.use { conn ->
+                conn.createStatement().use { stmt ->
+                    stmt.execute("SELECT ensure_monthly_audit_partition(NOW())")
+                    stmt.execute("SELECT ensure_monthly_audit_partition(NOW() + INTERVAL '1 month')")
+                }
+            }
+        }
+    }
 }

@@ -211,13 +211,14 @@ class PostgresExecutionRepository(
                 if (!idempotencyKey.isNullOrBlank()) {
                     val recorded = conn.prepareStatement(
                         """
-                        INSERT INTO resume_idempotency (idempotency_key, execution_id)
-                        VALUES (?, ?)
-                        ON CONFLICT (idempotency_key) DO NOTHING
+                        INSERT INTO resume_idempotency (tenant_id, idempotency_key, execution_id)
+                        VALUES (?, ?, ?)
+                        ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
                         """.trimIndent()
                     ).use { ps ->
-                        ps.setString(1, idempotencyKey)
-                        ps.setObject(2, execution.id)
+                        ps.setString(1, execution.tenantId)
+                        ps.setString(2, idempotencyKey)
+                        ps.setObject(3, execution.id)
                         ps.executeUpdate() > 0
                     }
                     if (!recorded) {
@@ -317,13 +318,12 @@ class PostgresExecutionRepository(
                 conn.prepareStatement(
                     """
                     UPDATE workflow_executions
-                    SET updated_at = ?
+                    SET updated_at = NOW()
                     WHERE id = ? AND version = ? AND status IN ('RUNNING', 'COMPENSATING')
                     """.trimIndent()
                 ).use { ps ->
-                    ps.setTimestamp(1, Timestamp.from(Instant.now()))
-                    ps.setObject(2, executionId)
-                    ps.setLong(3, expectedVersion)
+                    ps.setObject(1, executionId)
+                    ps.setLong(2, expectedVersion)
                     ps.executeUpdate() > 0
                 }
             }
@@ -358,13 +358,12 @@ class PostgresExecutionRepository(
                     conn.prepareStatement(
                         """
                         UPDATE workflow_executions
-                        SET status = 'RUNNING', timeout_at = NULL, version = version + 1, updated_at = ?
+                        SET status = 'RUNNING', timeout_at = NULL, version = version + 1, updated_at = NOW()
                         WHERE id = ?
                         """.trimIndent()
                     ).use { ps ->
                         for (exec in claimed) {
-                            ps.setTimestamp(1, Timestamp.from(now))
-                            ps.setObject(2, exec.id)
+                            ps.setObject(1, exec.id)
                             ps.addBatch()
                         }
                         ps.executeBatch()
@@ -413,13 +412,12 @@ class PostgresExecutionRepository(
                     conn.prepareStatement(
                         """
                         UPDATE workflow_executions
-                        SET version = version + 1, updated_at = ?
+                        SET version = version + 1, updated_at = NOW()
                         WHERE id = ?
                         """.trimIndent()
                     ).use { ps ->
                         for (exec in claimed) {
-                            ps.setTimestamp(1, Timestamp.from(now))
-                            ps.setObject(2, exec.id)
+                            ps.setObject(1, exec.id)
                             ps.addBatch()
                         }
                         ps.executeBatch()
@@ -450,8 +448,13 @@ class PostgresExecutionRepository(
             if (!workflowName.isNullOrBlank()) conditions.add("workflow_name = ?")
             if (!tenantId.isNullOrBlank()) conditions.add("tenant_id = ?")
             val trimmedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+            val queryUuid = trimmedQuery?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             if (trimmedQuery != null) {
-                conditions.add("(id::text ILIKE ? OR correlation_id ILIKE ? OR idempotency_key ILIKE ?)")
+                if (queryUuid != null) {
+                    conditions.add("(id = ? OR correlation_id ILIKE ? OR idempotency_key ILIKE ?)")
+                } else {
+                    conditions.add("(correlation_id ILIKE ? OR idempotency_key ILIKE ?)")
+                }
             }
             val whereClause = if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
 
@@ -463,7 +466,7 @@ class PostgresExecutionRepository(
                            tenant_id, version, created_at, updated_at
                     FROM workflow_executions
                     $whereClause
-                    ORDER BY created_at DESC
+                    ORDER BY created_at DESC, id DESC
                     LIMIT ? OFFSET ?
                     """.trimIndent()
                 ).use { ps ->
@@ -473,7 +476,9 @@ class PostgresExecutionRepository(
                     if (!tenantId.isNullOrBlank()) ps.setString(idx++, tenantId)
                     if (trimmedQuery != null) {
                         val pattern = "%$trimmedQuery%"
-                        ps.setString(idx++, pattern)
+                        if (queryUuid != null) {
+                            ps.setObject(idx++, queryUuid)
+                        }
                         ps.setString(idx++, pattern)
                         ps.setString(idx++, pattern)
                     }

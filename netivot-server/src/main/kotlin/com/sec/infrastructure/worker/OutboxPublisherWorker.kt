@@ -41,9 +41,9 @@ class OutboxPublisherWorker(
                             false
                         }
                         if (delivered) {
-                            outboxRepository.markPublished(msg.id, msg.claimedAt)
+                            outboxRepository.markPublished(msg.id, msg.claimedAt, msg.fencingToken)
                         } else {
-                            outboxRepository.markFailedAttempt(msg.id, claimedAt = msg.claimedAt)
+                            outboxRepository.markFailedAttempt(msg.id, claimedAt = msg.claimedAt, fencingToken = msg.fencingToken)
                         }
                     }
                 } catch (e: CancellationException) {

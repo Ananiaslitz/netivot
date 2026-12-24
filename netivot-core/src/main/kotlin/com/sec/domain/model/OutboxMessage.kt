@@ -20,5 +20,6 @@ data class OutboxMessage(
     val attempts: Int,
     val createdAt: Instant,
     val publishedAt: Instant? = null,
-    val claimedAt: Instant? = null
+    val claimedAt: Instant? = null,
+    val fencingToken: UUID? = null
 )
