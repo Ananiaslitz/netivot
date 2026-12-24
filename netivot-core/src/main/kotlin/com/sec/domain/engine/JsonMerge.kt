@@ -36,10 +36,10 @@ object JsonMerge {
     ): JsonObject {
         if (overlays.all { it.isEmpty() }) return base
         val mutable = toMutableMap(base, 0, maxDepth)
-        var runningBytes = estimateJsonBytes(base)
+        var runningBytes = estimateJsonBytes(base, 0, maxDepth)
         for (overlay in overlays) {
             if (overlay.isEmpty()) continue
-            runningBytes += estimateJsonBytes(overlay)
+            runningBytes += estimateJsonBytes(overlay, 0, maxDepth)
             if (runningBytes > maxBytes * 2) {
                 // Fast-fail before unbounded allocation on maliciously large overlay lists
                 val currentObj = toJsonObject(mutable)

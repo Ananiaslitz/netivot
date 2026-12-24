@@ -46,8 +46,8 @@ class PostgresOutboxRepository(
                         }
                     }
 
+                    val now = Instant.now()
                     if (claimed.isNotEmpty()) {
-                        val now = Instant.now()
                         conn.prepareStatement(
                             "UPDATE workflow_outbox SET status = 'PROCESSING', claimed_at = ? WHERE id = ?"
                         ).use { ps ->
