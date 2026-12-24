@@ -14,7 +14,7 @@ resources:
     cpu: 250m
     memory: 512Mi
   limits:
-    cpu: 1000m
+    cpu: 2000m
     memory: 1Gi
 
 autoscaling:
@@ -36,7 +36,7 @@ env:
   TIMEOUT_POLL_INTERVAL_MS: "500"
   REAPER_POLL_INTERVAL_MS: "5000"
   REAPER_STALE_THRESHOLD_MS: "60000"
-  MAX_CONCURRENT_EXECUTIONS: "64"
+  MAX_CONCURRENT_EXECUTIONS: "24"
 
 database:
   url: "jdbc:postgresql://postgres:5432/netivot"

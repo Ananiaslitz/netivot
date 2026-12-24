@@ -87,7 +87,7 @@ data class AppSettings(
     val reaperStaleThresholdMs: Long = System.getenv("REAPER_STALE_THRESHOLD_MS")?.toLongOrNull() ?: 60_000L,
     val outboxPollIntervalMs: Long = System.getenv("OUTBOX_POLL_INTERVAL_MS")?.toLongOrNull() ?: 500L,
     val retentionDays: Int = System.getenv("RETENTION_DAYS")?.toIntOrNull() ?: 90,
-    val maxConcurrentExecutions: Int = System.getenv("MAX_CONCURRENT_EXECUTIONS")?.toIntOrNull() ?: 64,
+    val maxConcurrentExecutions: Int = System.getenv("MAX_CONCURRENT_EXECUTIONS")?.toIntOrNull() ?: 24,
     val authConfig: AuthConfig = AuthConfig(),
     val dataProtector: SensitiveDataProtector = SensitiveDataProtector.fromEnv(),
     val envOverrides: Map<String, String> = emptyMap(),
@@ -200,10 +200,10 @@ fun Application.secModule(
     val timeoutWorker = TimeoutSchedulerWorker(processTimeoutsUseCase, settings.timeoutPollIntervalMs)
     val reaperWorker = ReaperWorker(processStuckExecutionsUseCase, settings.reaperPollIntervalMs, settings.reaperStaleThresholdMs)
     val outboxWorker = OutboxPublisherWorker(outboxRepository, outboxDispatcher, settings.outboxPollIntervalMs)
-    val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays, outboxRepository = outboxRepository)
+    val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays, outboxRepository = outboxRepository, auditLogRepository = auditLogRepository)
     val kafkaIngressWorker = if (settings.kafkaIngressEnabled && (settings.kafkaIngressConfig != null || settings.kafkaBootstrapServers != null)) {
         val cfg = settings.kafkaIngressConfig ?: KafkaIngressConfig(bootstrapServers = settings.kafkaBootstrapServers!!)
-        KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, startSemaphore, appJson)
+        KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, startSemaphore, appJson, resumeSemaphore = resumeSemaphore)
     } else null
     val gitOpsWatcher = settings.workflowsDir?.let {
         com.sec.infrastructure.yaml.GitOpsWorkflowWatcher(it, yamlLoader, definitionRepository)

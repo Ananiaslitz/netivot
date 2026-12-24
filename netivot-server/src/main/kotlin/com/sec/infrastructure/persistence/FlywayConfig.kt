@@ -10,7 +10,7 @@ data class DatabaseConfig(
     val jdbcUrl: String,
     val username: String,
     val password: String,
-    val maxPoolSize: Int = 20
+    val maxPoolSize: Int = 32
 )
 
 object FlywayConfig {
