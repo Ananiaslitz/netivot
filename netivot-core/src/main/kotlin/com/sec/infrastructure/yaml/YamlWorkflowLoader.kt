@@ -123,6 +123,16 @@ class YamlWorkflowLoader(
         return yamlFiles.entries.map { (_, content) -> parseAndValidate(content) }
     }
 
+    fun loadFromDirectory(directoryPath: String): List<WorkflowDefinition> {
+        val dir = File(directoryPath)
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        return dir.listFiles { file ->
+            file.isFile && (file.name.endsWith(".yml") || file.name.endsWith(".yaml"))
+        }?.sortedBy { it.name }?.map { file ->
+            parseAndValidate(file.readText(Charsets.UTF_8))
+        } ?: emptyList()
+    }
+
     fun parseAndValidate(rawYaml: String): WorkflowDefinition {
         val dto = try {
             yaml.decodeFromString(YamlWorkflowDto.serializer(), rawYaml)
