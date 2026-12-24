@@ -20,11 +20,11 @@ object FlywayConfig {
             username = config.username
             password = config.password
             maximumPoolSize = config.maxPoolSize
-            minimumIdle = 2
+            minimumIdle = config.maxPoolSize
             connectionTimeout = 5_000
             idleTimeout = 300_000
             maxLifetime = 1_800_000
-            leakDetectionThreshold = 10_000
+            leakDetectionThreshold = 15_000
             isAutoCommit = true
             connectionInitSql = "SET lock_timeout = '3s'; SET statement_timeout = '10s';"
             if (meterRegistry != null) {

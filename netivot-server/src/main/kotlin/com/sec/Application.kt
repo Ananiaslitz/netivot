@@ -172,10 +172,11 @@ fun Application.secModule(
         dirDefinitions.forEach { definitionRepository.upsertAndVerify(it) }
     }
 
-    val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(json = appJson, meterRegistry = prometheusRegistry)
+    val sharedHttpClient = KtorActionDispatcher.defaultHttpClient()
+    val actionDispatcher = customActionDispatcher ?: KtorActionDispatcher(httpClient = sharedHttpClient, json = appJson, meterRegistry = prometheusRegistry)
     val outboxDispatcher = customOutboxDispatcher ?: run {
         val dispatchers = buildList<com.sec.domain.port.OutboxDispatcherPort> {
-            add(WebhookOutboxDispatcher(json = appJson))
+            add(WebhookOutboxDispatcher(httpClient = sharedHttpClient, json = appJson))
             if (settings.kafkaBootstrapServers != null) {
                 add(KafkaOutboxDispatcher(settings.kafkaBootstrapServers, settings.kafkaOutboxTopic, appJson))
             }
@@ -188,9 +189,10 @@ fun Application.secModule(
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
     val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository, conditionEvaluator)
-    val executionSemaphore = Semaphore(settings.maxConcurrentExecutions)
-    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, sagaMetrics, tenantUseCase, featureFlagUseCase)
-    val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, executionSemaphore, tenantUseCase)
+    val startSemaphore = Semaphore(settings.maxConcurrentExecutions)
+    val resumeSemaphore = Semaphore(settings.maxConcurrentExecutions)
+    val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, startSemaphore, sagaMetrics, tenantUseCase, featureFlagUseCase)
+    val resumeAsyncWorkflowUseCase = ResumeAsyncWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, resumeSemaphore, tenantUseCase)
     val processTimeoutsUseCase = ProcessTimeoutsUseCase(definitionRepository, executionRepository, sagaEngine)
     val processStuckExecutionsUseCase = ProcessStuckExecutionsUseCase(definitionRepository, executionRepository, sagaEngine)
     val adminOperationsUseCase = AdminOperationsUseCase(definitionRepository, executionRepository, sagaEngine, compensationEngine, outboxRepository)
@@ -201,13 +203,13 @@ fun Application.secModule(
     val retentionWorker = RetentionWorker(executionRepository, settings.retentionDays)
     val kafkaIngressWorker = if (settings.kafkaIngressEnabled && (settings.kafkaIngressConfig != null || settings.kafkaBootstrapServers != null)) {
         val cfg = settings.kafkaIngressConfig ?: KafkaIngressConfig(bootstrapServers = settings.kafkaBootstrapServers!!)
-        KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionSemaphore, appJson)
+        KafkaIngressWorker(cfg, startWorkflowUseCase, resumeAsyncWorkflowUseCase, startSemaphore, appJson)
     } else null
     val gitOpsWatcher = settings.workflowsDir?.let {
         com.sec.infrastructure.yaml.GitOpsWorkflowWatcher(it, yamlLoader, definitionRepository)
     }
     val policyEvaluator: com.sec.domain.port.PolicyEvaluatorPort = settings.opaUrl?.let {
-        com.sec.infrastructure.security.OpaPolicyEvaluator(it, json = appJson)
+        com.sec.infrastructure.security.OpaPolicyEvaluator(it, httpClient = sharedHttpClient, json = appJson)
     } ?: com.sec.domain.port.AllowAllPolicyEvaluator
     val grpcServer = if (settings.grpcPort > 0) {
         com.sec.interfaces.grpc.NetivotGrpcServer(
@@ -225,14 +227,21 @@ fun Application.secModule(
     if (grpcServer != null) monitor.subscribe(ApplicationStarted) { grpcServer.start() }
 
     monitor.subscribe(ApplicationStopping) {
-        timeoutWorker.stop()
-        reaperWorker.stop()
-        outboxWorker.stop()
-        retentionWorker.stop()
-        kafkaIngressWorker?.stop()
-        gitOpsWatcher?.stop()
-        grpcServer?.stop()
+        runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                kotlinx.coroutines.coroutineScope {
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { timeoutWorker.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { reaperWorker.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { outboxWorker.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { retentionWorker.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { kafkaIngressWorker?.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { gitOpsWatcher?.stop() }
+                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { grpcServer?.stop() }
+                }
+            }
+        }
         if (outboxDispatcher is AutoCloseable) runCatching { outboxDispatcher.close() }
+        runCatching { sharedHttpClient.close() }
         runCatching { otelSdk?.shutdown() }
     }
 
@@ -241,13 +250,15 @@ fun Application.secModule(
             call.respondText("OK", status = HttpStatusCode.OK)
         }
         get("/health/ready") {
-            val dbOk = runCatching {
-                dataSource.connection.use { conn ->
-                    conn.createStatement().use { st ->
-                        st.executeQuery("SELECT 1").use { rs -> rs.next() }
+            val dbOk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    dataSource.connection.use { conn ->
+                        conn.createStatement().use { st ->
+                            st.executeQuery("SELECT 1").use { rs -> rs.next() }
+                        }
                     }
-                }
-            }.getOrDefault(false)
+                }.getOrDefault(false)
+            }
             if (dbOk) {
                 call.respondText("OK", status = HttpStatusCode.OK)
             } else {
@@ -255,13 +266,15 @@ fun Application.secModule(
             }
         }
         get("/health") {
-            val dbOk = runCatching {
-                dataSource.connection.use { conn ->
-                    conn.createStatement().use { st ->
-                        st.executeQuery("SELECT 1").use { rs -> rs.next() }
+            val dbOk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    dataSource.connection.use { conn ->
+                        conn.createStatement().use { st ->
+                            st.executeQuery("SELECT 1").use { rs -> rs.next() }
+                        }
                     }
-                }
-            }.getOrDefault(false)
+                }.getOrDefault(false)
+            }
             if (dbOk) {
                 call.respondText("OK", status = HttpStatusCode.OK)
             } else {

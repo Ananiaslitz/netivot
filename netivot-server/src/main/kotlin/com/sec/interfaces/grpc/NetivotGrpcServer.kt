@@ -16,7 +16,11 @@ import io.grpc.Status
 import io.grpc.protobuf.services.HealthStatusManager
 import io.grpc.stub.ServerCalls
 import io.grpc.health.v1.HealthCheckResponse
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -59,15 +63,21 @@ class NetivotGrpcService(
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 ) : BindableService {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun shutdownScope() {
+        scope.cancel()
+    }
+
     override fun bindService(): ServerServiceDefinition {
         return ServerServiceDefinition.builder(SERVICE_NAME)
             .addMethod(
                 START_METHOD,
                 ServerCalls.asyncUnaryCall { raw, observer ->
-                    try {
-                        val req = json.decodeFromString(GrpcStartRequest.serializer(), raw)
-                        val result = runBlocking {
-                            startWorkflowUseCase.execute(
+                    scope.launch {
+                        try {
+                            val req = json.decodeFromString(GrpcStartRequest.serializer(), raw)
+                            val result = startWorkflowUseCase.execute(
                                 workflowName = req.workflowName,
                                 idempotencyKey = req.idempotencyKey,
                                 correlationId = req.correlationId,
@@ -75,59 +85,69 @@ class NetivotGrpcService(
                                 traceId = req.traceId,
                                 tenantId = req.tenantId
                             )
+                            observer.onNext(
+                                json.encodeToString(
+                                    com.sec.contracts.ExecutionSnapshotResponse.serializer(),
+                                    result.execution.toSnapshotResponse()
+                                )
+                            )
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
                         }
-                        observer.onNext(json.encodeToString(com.sec.contracts.ExecutionSnapshotResponse.serializer(), result.execution.toSnapshotResponse()))
-                        observer.onCompleted()
-                    } catch (e: Exception) {
-                        observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
                     }
                 }
             )
             .addMethod(
                 RESUME_METHOD,
                 ServerCalls.asyncUnaryCall { raw, observer ->
-                    try {
-                        val req = json.decodeFromString(GrpcResumeRequest.serializer(), raw)
-                        val exec = runBlocking {
-                            resumeAsyncWorkflowUseCase.execute(
+                    scope.launch {
+                        try {
+                            val req = json.decodeFromString(GrpcResumeRequest.serializer(), raw)
+                            val exec = resumeAsyncWorkflowUseCase.execute(
                                 correlationId = req.correlationId,
                                 event = req.event,
                                 data = req.data,
                                 idempotencyKey = req.idempotencyKey,
                                 tenantId = req.tenantId
                             )
+                            observer.onNext(
+                                json.encodeToString(
+                                    com.sec.contracts.ExecutionSnapshotResponse.serializer(),
+                                    exec.toSnapshotResponse()
+                                )
+                            )
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(Status.FAILED_PRECONDITION.withDescription(e.message).asRuntimeException())
                         }
-                        observer.onNext(json.encodeToString(com.sec.contracts.ExecutionSnapshotResponse.serializer(), exec.toSnapshotResponse()))
-                        observer.onCompleted()
-                    } catch (e: Exception) {
-                        observer.onError(Status.FAILED_PRECONDITION.withDescription(e.message).asRuntimeException())
                     }
                 }
             )
             .addMethod(
                 GET_METHOD,
                 ServerCalls.asyncUnaryCall { raw, observer ->
-                    try {
-                        val req = json.decodeFromString(GrpcGetExecutionRequest.serializer(), raw)
-                        val id = UUID.fromString(req.executionId)
-                        val details = runBlocking {
+                    scope.launch {
+                        try {
+                            val req = json.decodeFromString(GrpcGetExecutionRequest.serializer(), raw)
+                            val id = UUID.fromString(req.executionId)
                             val exec = executionRepository.findById(id)
                                 ?: throw ExecutionNotFoundException("Execution '$id' not found")
                             if (req.tenantId != null && exec.tenantId != req.tenantId) {
                                 throw ExecutionNotFoundException("Execution '$id' not found")
                             }
                             val events = executionRepository.findEvents(id)
-                            ExecutionDetailsResponse(
+                            val details = ExecutionDetailsResponse(
                                 execution = exec.toSnapshotResponse(),
                                 events = events.map { it.toResponse() }
                             )
+                            observer.onNext(json.encodeToString(ExecutionDetailsResponse.serializer(), details))
+                            observer.onCompleted()
+                        } catch (e: ExecutionNotFoundException) {
+                            observer.onError(Status.NOT_FOUND.withDescription(e.message).asRuntimeException())
+                        } catch (e: Exception) {
+                            observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
                         }
-                        observer.onNext(json.encodeToString(ExecutionDetailsResponse.serializer(), details))
-                        observer.onCompleted()
-                    } catch (e: ExecutionNotFoundException) {
-                        observer.onError(Status.NOT_FOUND.withDescription(e.message).asRuntimeException())
-                    } catch (e: Exception) {
-                        observer.onError(Status.INVALID_ARGUMENT.withDescription(e.message).asRuntimeException())
                     }
                 }
             )
@@ -192,6 +212,7 @@ class NetivotGrpcServer(
     fun stop() {
         healthManager.enterTerminalState()
         server?.shutdown()?.awaitTermination(5, TimeUnit.SECONDS)
+        service.shutdownScope()
         server = null
     }
 }
