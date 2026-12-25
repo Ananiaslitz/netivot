@@ -148,7 +148,16 @@ class GrpcOpenFeatureRetentionTest {
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
             override suspend fun findAllLatest() = listOf(findLatest("wf"))
         }
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ) = ActionResult.Success(200, JsonObject(emptyMap()))
+        }
         val comp = CompensationEngine(execRepo, dispatcher)
         val saga = SagaEngine(execRepo, dispatcher, ConditionEvaluator(), comp)
         val startUc = StartWorkflowUseCase(defRepo, execRepo, saga)
