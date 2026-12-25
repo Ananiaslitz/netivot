@@ -77,7 +77,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     WHERE id = ?
                     """.trimIndent()
@@ -106,7 +106,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     WHERE correlation_id = ?
                     """.trimIndent()
@@ -127,7 +127,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     WHERE tenant_id = ? AND correlation_id = ?
                     """.trimIndent()
@@ -340,7 +340,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     WHERE status = 'WAITING_ASYNC' AND timeout_at <= NOW()
                     ORDER BY timeout_at ASC
@@ -392,7 +392,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     WHERE status IN ('RUNNING', 'COMPENSATING')
                       AND updated_at <= NOW() - (? * INTERVAL '1 millisecond')
@@ -473,7 +473,7 @@ class PostgresExecutionRepository(
                     """
                     SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                            current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                           tenant_id, version, created_at, updated_at
+                           tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
                     FROM workflow_executions
                     $whereClause
                     ORDER BY created_at DESC, id DESC
@@ -676,7 +676,9 @@ class PostgresExecutionRepository(
             tenantId = getString("tenant_id") ?: "default",
             version = getLong("version"),
             createdAt = getTimestamp("created_at").toInstant(),
-            updatedAt = getTimestamp("updated_at").toInstant()
+            updatedAt = getTimestamp("updated_at").toInstant(),
+            parentExecutionId = getObject("parent_execution_id", UUID::class.java),
+            parentStateName = getString("parent_state_name")
         )
     }
 

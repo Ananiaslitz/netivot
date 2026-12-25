@@ -88,7 +88,7 @@ class PostgresHumanTaskRepository(
                        sla_expires_at, created_at, updated_at
                 FROM workflow_human_tasks
                 WHERE $whereClause
-                ORDER BY COALESCE(sla_expires_at, created_at) ASC
+                ORDER BY sla_expires_at ASC NULLS LAST, created_at ASC
                 LIMIT ?
                 """.trimIndent()
             ).use { ps ->
@@ -107,21 +107,25 @@ class PostgresHumanTaskRepository(
         }
     }
 
-    override suspend fun claim(taskId: UUID, actor: String): HumanTask? = withContext(Dispatchers.IO) {
+    override suspend fun claim(taskId: UUID, actor: String, tenantId: String?): HumanTask? = withContext(Dispatchers.IO) {
         dataSource.connection.use { conn ->
+            val tenantFilter = if (tenantId != null) " AND tenant_id = ?" else ""
             conn.prepareStatement(
                 """
                 UPDATE workflow_human_tasks
                 SET status = 'CLAIMED', claimed_by = ?, updated_at = NOW()
-                WHERE id = ? AND status IN ('PENDING', 'CLAIMED')
+                WHERE id = ?$tenantFilter AND (status = 'PENDING' OR (status = 'CLAIMED' AND claimed_by = ?))
                 RETURNING id, tenant_id, execution_id, state_name, title, assignee,
                           candidate_groups::text AS groups_json, form_schema::text AS schema_json,
                           form_data::text AS data_json, status, claimed_by, completed_by,
                           sla_expires_at, created_at, updated_at
                 """.trimIndent()
             ).use { ps ->
-                ps.setString(1, actor)
-                ps.setObject(2, taskId)
+                var idx = 1
+                ps.setString(idx++, actor)
+                ps.setObject(idx++, taskId)
+                if (tenantId != null) ps.setString(idx++, tenantId)
+                ps.setString(idx, actor)
                 ps.executeQuery().use { rs -> if (rs.next()) mapRow(rs) else null }
             }
         }
@@ -131,25 +135,30 @@ class PostgresHumanTaskRepository(
         taskId: UUID,
         actor: String,
         approved: Boolean,
-        formData: JsonObject
+        formData: JsonObject,
+        tenantId: String?
     ): HumanTask? = withContext(Dispatchers.IO) {
         val nextStatus = if (approved) HumanTaskStatus.COMPLETED else HumanTaskStatus.REJECTED
         dataSource.connection.use { conn ->
+            val tenantFilter = if (tenantId != null) " AND tenant_id = ?" else ""
             conn.prepareStatement(
                 """
                 UPDATE workflow_human_tasks
                 SET status = ?, completed_by = ?, form_data = ?::jsonb, updated_at = NOW()
-                WHERE id = ? AND status IN ('PENDING', 'CLAIMED')
+                WHERE id = ?$tenantFilter AND (status = 'PENDING' OR (status = 'CLAIMED' AND (claimed_by IS NULL OR claimed_by = ?)))
                 RETURNING id, tenant_id, execution_id, state_name, title, assignee,
                           candidate_groups::text AS groups_json, form_schema::text AS schema_json,
                           form_data::text AS data_json, status, claimed_by, completed_by,
                           sla_expires_at, created_at, updated_at
                 """.trimIndent()
             ).use { ps ->
-                ps.setString(1, nextStatus.name)
-                ps.setString(2, actor)
-                ps.setString(3, json.encodeToString(JsonObject.serializer(), formData))
-                ps.setObject(4, taskId)
+                var idx = 1
+                ps.setString(idx++, nextStatus.name)
+                ps.setString(idx++, actor)
+                ps.setString(idx++, json.encodeToString(JsonObject.serializer(), formData))
+                ps.setObject(idx++, taskId)
+                if (tenantId != null) ps.setString(idx++, tenantId)
+                ps.setString(idx, actor)
                 ps.executeQuery().use { rs -> if (rs.next()) mapRow(rs) else null }
             }
         }

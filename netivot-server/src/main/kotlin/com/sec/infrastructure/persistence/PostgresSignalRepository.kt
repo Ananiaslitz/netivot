@@ -30,7 +30,7 @@ class PostgresSignalRepository(
             signalName = signalName,
             payload = payload
         )
-        val protectedPayload = dataProtector.protectForStorage(payload)
+        val protectedPayload = dataProtector.encryptForStorage(payload)
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """

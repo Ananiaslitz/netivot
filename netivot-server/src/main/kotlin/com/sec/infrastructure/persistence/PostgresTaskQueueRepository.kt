@@ -20,7 +20,7 @@ class PostgresTaskQueueRepository(
 ) : TaskQueueRepository {
 
     override suspend fun enqueue(task: WorkflowTask): WorkflowTask = withContext(Dispatchers.IO) {
-        val protectedPayload = dataProtector.protectForStorage(task.payload)
+        val protectedPayload = dataProtector.encryptForStorage(task.payload)
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """
@@ -43,6 +43,38 @@ class PostgresTaskQueueRepository(
         task
     }
 
+    override suspend fun findById(taskId: UUID): WorkflowTask? = withContext(Dispatchers.IO) {
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(
+                """
+                SELECT id, tenant_id, queue_name, execution_id, state_name, task_token, payload::text AS payload_json,
+                       status, worker_id, lease_expires_at, created_at, updated_at
+                FROM workflow_task_queue
+                WHERE id = ?
+                """.trimIndent()
+            ).use { ps ->
+                ps.setObject(1, taskId)
+                ps.executeQuery().use { rs ->
+                    if (!rs.next()) null
+                    else WorkflowTask(
+                        id = rs.getObject("id", UUID::class.java),
+                        tenantId = rs.getString("tenant_id"),
+                        queueName = rs.getString("queue_name"),
+                        executionId = rs.getObject("execution_id", UUID::class.java),
+                        stateName = rs.getString("state_name"),
+                        taskToken = rs.getObject("task_token", UUID::class.java),
+                        payload = dataProtector.unprotectFromStorage(rs.getString("payload_json") ?: "{}"),
+                        status = TaskStatus.valueOf(rs.getString("status")),
+                        workerId = rs.getString("worker_id"),
+                        leaseExpiresAt = rs.getTimestamp("lease_expires_at")?.toInstant(),
+                        createdAt = rs.getTimestamp("created_at").toInstant(),
+                        updatedAt = rs.getTimestamp("updated_at").toInstant()
+                    )
+                }
+            }
+        }
+    }
+
     override suspend fun poll(
         tenantId: String,
         queueName: String,
@@ -55,30 +87,32 @@ class PostgresTaskQueueRepository(
             try {
                 val claimed = conn.prepareStatement(
                     """
-                    SELECT id, tenant_id, queue_name, execution_id, state_name, task_token, payload::text AS payload_json, created_at
-                    FROM workflow_task_queue
-                    WHERE id IN (
-                        SELECT id FROM (
-                            (
-                                SELECT id, created_at
-                                FROM workflow_task_queue
-                                WHERE tenant_id = ? AND queue_name = ? AND status = 'PENDING'
-                                ORDER BY created_at ASC
-                                LIMIT 1
-                            )
-                            UNION ALL
-                            (
-                                SELECT id, created_at
-                                FROM workflow_task_queue
-                                WHERE tenant_id = ? AND queue_name = ? AND status = 'LEASED' AND lease_expires_at <= NOW()
-                                ORDER BY created_at ASC
-                                LIMIT 1
-                            )
-                        ) AS candidates
+                    WITH pending_candidate AS (
+                        SELECT id
+                        FROM workflow_task_queue
+                        WHERE tenant_id = ? AND queue_name = ? AND status = 'PENDING'
                         ORDER BY created_at ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                    ),
+                    stale_candidate AS (
+                        SELECT id
+                        FROM workflow_task_queue
+                        WHERE tenant_id = ? AND queue_name = ? AND status = 'LEASED' AND lease_expires_at <= NOW()
+                        ORDER BY created_at ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                    ),
+                    chosen AS (
+                        SELECT id FROM pending_candidate
+                        UNION ALL
+                        SELECT id FROM stale_candidate
                         LIMIT 1
                     )
-                    FOR UPDATE SKIP LOCKED
+                    SELECT t.id, t.tenant_id, t.queue_name, t.execution_id, t.state_name, t.task_token,
+                           t.payload::text AS payload_json, t.created_at
+                    FROM workflow_task_queue t
+                    JOIN chosen c ON t.id = c.id
                     """.trimIndent()
                 ).use { ps ->
                     ps.setString(1, tenantId)
@@ -145,7 +179,7 @@ class PostgresTaskQueueRepository(
                 UPDATE workflow_task_queue
                 SET lease_expires_at = NOW() + (? * INTERVAL '1 millisecond'),
                     updated_at = NOW()
-                WHERE id = ? AND task_token = ? AND status = 'LEASED'
+                WHERE id = ? AND task_token = ? AND status = 'LEASED' AND lease_expires_at > NOW()
                 """.trimIndent()
             ).use { ps ->
                 ps.setLong(1, leaseMs.coerceAtLeast(1_000L))

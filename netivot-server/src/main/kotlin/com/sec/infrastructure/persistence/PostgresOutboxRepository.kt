@@ -28,31 +28,30 @@ class PostgresOutboxRepository(
                 try {
                     val claimed = conn.prepareStatement(
                         """
-                        SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
-                        FROM workflow_outbox
-                        WHERE id IN (
-                            SELECT id FROM (
-                                (
-                                    SELECT id, created_at
-                                    FROM workflow_outbox
-                                    WHERE status = 'PENDING'
-                                    ORDER BY created_at ASC
-                                    LIMIT ?
-                                )
-                                UNION ALL
-                                (
-                                    SELECT id, created_at
-                                    FROM workflow_outbox
-                                    WHERE status = 'PROCESSING' AND claimed_at <= NOW() - INTERVAL '60 seconds'
-                                    ORDER BY created_at ASC
-                                    LIMIT ?
-                                )
-                            ) AS candidates
+                        WITH pending_rows AS (
+                            SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
+                            FROM workflow_outbox
+                            WHERE status = 'PENDING'
                             ORDER BY created_at ASC
+                            FOR UPDATE SKIP LOCKED
+                            LIMIT ?
+                        ),
+                        stale_rows AS (
+                            SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
+                            FROM workflow_outbox
+                            WHERE status = 'PROCESSING' AND claimed_at <= NOW() - INTERVAL '60 seconds'
+                            ORDER BY created_at ASC
+                            FOR UPDATE SKIP LOCKED
                             LIMIT ?
                         )
+                        SELECT id, execution_id, event_type, payload_json, status, attempts, created_at, published_at
+                        FROM (
+                            SELECT * FROM pending_rows
+                            UNION ALL
+                            SELECT * FROM stale_rows
+                        ) AS combined
                         ORDER BY created_at ASC
-                        FOR UPDATE SKIP LOCKED
+                        LIMIT ?
                         """.trimIndent()
                     ).use { ps ->
                         ps.setInt(1, limit)
