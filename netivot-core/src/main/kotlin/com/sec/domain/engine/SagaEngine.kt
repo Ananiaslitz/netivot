@@ -20,6 +20,7 @@ import com.sec.domain.port.HumanTask
 import com.sec.domain.port.HumanTaskRepository
 import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
+import com.sec.domain.port.SignalRepository
 import com.sec.domain.port.TaskQueueRepository
 import com.sec.domain.port.WorkflowTask
 import kotlinx.coroutines.CancellationException
@@ -48,7 +49,8 @@ class SagaEngine(
     private val leaseHeartbeatIntervalMs: Long = 20_000L,
     private val taskQueueRepository: TaskQueueRepository? = null,
     private val definitionRepository: DefinitionRepository? = null,
-    private val humanTaskRepository: HumanTaskRepository? = null
+    private val humanTaskRepository: HumanTaskRepository? = null,
+    private val signalRepository: SignalRepository? = null
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 
@@ -251,6 +253,31 @@ class SagaEngine(
 
                     if (afterAction.status.isTerminal() || afterAction.status == ExecutionStatus.COMPENSATING) {
                         return afterAction
+                    }
+
+                    val bufferedSignal = signalRepository?.consumeNextSignal(
+                        tenantId = afterAction.tenantId,
+                        correlationId = afterAction.correlationId,
+                        signalName = node.name
+                    )
+                    if (bufferedSignal != null) {
+                        val merged = JsonMerge.merge(afterAction.contextData, bufferedSignal.payload)
+                        val signaled = executionRepository.updateAndAppendEvent(
+                            execution = afterAction.copy(
+                                contextData = merged,
+                                timeoutAt = null,
+                                updatedAt = Instant.now()
+                            ),
+                            stateName = node.name,
+                            eventType = EventType.ASYNC_RESUMED,
+                            payload = bufferedSignal.payload
+                        )
+                        val target = resolveNextTarget(node, signaled.contextData)
+                        if (target == null || target == WorkflowDefinition.COMPENSATE_TARGET) {
+                            return compensationEngine.compensate(signaled, definition, "Buffered signal in '${node.name}' triggered compensation")
+                        }
+                        current = signaled.copy(currentState = target, updatedAt = Instant.now())
+                        continue
                     }
 
                     val timeoutAt = Instant.now().plusMillis(node.timeoutMs ?: 30_000L)
@@ -638,9 +665,48 @@ class SagaEngine(
         )
         val persistedChild = executionRepository.create(childExec, initialEvent)
         val childResult = if (persistedChild.status == ExecutionStatus.RUNNING) {
-            runFromCurrentState(persistedChild, childDef)
+            coroutineScope {
+                val heartbeatJob = launch {
+                    var consecutiveErrors = 0
+                    while (isActive) {
+                        delay(leaseHeartbeatIntervalMs)
+                        val ok = try {
+                            val renewed = executionRepository.renewLease(execution.id, execution.version)
+                            consecutiveErrors = 0
+                            renewed
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            consecutiveErrors++
+                            consecutiveErrors < 2
+                        }
+                        if (!ok) throw OptimisticLockException("Lease lost during child_workflow executionId=${execution.id}")
+                    }
+                }
+                try {
+                    runFromCurrentState(persistedChild, childDef)
+                } finally {
+                    heartbeatJob.cancel()
+                }
+            }
         } else {
             persistedChild
+        }
+
+        if (childResult.status == ExecutionStatus.WAITING_ASYNC) {
+            return executionRepository.updateAndAppendEvent(
+                execution = execution.copy(
+                    status = ExecutionStatus.WAITING_ASYNC,
+                    timeoutAt = childResult.timeoutAt,
+                    updatedAt = Instant.now()
+                ),
+                stateName = node.name,
+                eventType = EventType.ASYNC_WAITING,
+                payload = buildJsonObject {
+                    put("child_execution_id", JsonPrimitive(childResult.id.toString()))
+                    put("child_status", JsonPrimitive(childResult.status.name))
+                }
+            )
         }
 
         if (childResult.status != ExecutionStatus.COMPLETED) {
@@ -689,27 +755,48 @@ class SagaEngine(
 
         val sem = Semaphore((node.maxConcurrency ?: 8).coerceIn(1, 64))
         val results = coroutineScope {
-            items.mapIndexed { idx, elem ->
-                async {
-                    sem.withPermit {
-                        val itemPayload = JsonMerge.merge(
-                            execution.contextData,
-                            buildJsonObject {
-                                put("item", elem)
-                                put("index", JsonPrimitive(idx))
-                            }
-                        )
-                        idx to actionDispatcher.dispatch(
-                            action = action,
-                            executionId = execution.id,
-                            idempotencyKey = "${execution.id}:${node.name}:map-$idx:v${execution.version}",
-                            traceId = execution.traceId,
-                            payload = itemPayload,
-                            fencingToken = execution.version
-                        )
+            val heartbeatJob = launch {
+                var consecutiveErrors = 0
+                while (isActive) {
+                    delay(leaseHeartbeatIntervalMs)
+                    val ok = try {
+                        val renewed = executionRepository.renewLease(execution.id, execution.version)
+                        consecutiveErrors = 0
+                        renewed
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        consecutiveErrors++
+                        consecutiveErrors < 2
                     }
+                    if (!ok) throw OptimisticLockException("Lease lost during map fan-out executionId=${execution.id}")
                 }
-            }.awaitAll()
+            }
+            try {
+                items.mapIndexed { idx, elem ->
+                    async {
+                        sem.withPermit {
+                            val itemPayload = JsonMerge.merge(
+                                execution.contextData,
+                                buildJsonObject {
+                                    put("item", elem)
+                                    put("index", JsonPrimitive(idx))
+                                }
+                            )
+                            idx to actionDispatcher.dispatch(
+                                action = action,
+                                executionId = execution.id,
+                                idempotencyKey = "${execution.id}:${node.name}:map-$idx:v${execution.version}",
+                                traceId = execution.traceId,
+                                payload = itemPayload,
+                                fencingToken = execution.version
+                            )
+                        }
+                    }
+                }.awaitAll()
+            } finally {
+                heartbeatJob.cancel()
+            }
         }
 
         val failed = results.firstOrNull { it.second is ActionResult.Failure }
@@ -733,7 +820,7 @@ class SagaEngine(
         }
 
         val mapResults = JsonArray(
-            results.sortedBy { it.first }.map { (it.second as ActionResult.Success).body }
+            results.map { (it.second as ActionResult.Success).body }
         )
         val overlay = buildJsonObject { put("map_results", mapResults) }
         val merged = JsonMerge.merge(execution.contextData, overlay)

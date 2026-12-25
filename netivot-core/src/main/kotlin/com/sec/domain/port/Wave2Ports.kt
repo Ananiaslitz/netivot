@@ -29,6 +29,7 @@ data class WorkflowTask(
 
 interface TaskQueueRepository {
     suspend fun enqueue(task: WorkflowTask): WorkflowTask
+    suspend fun findById(taskId: UUID): WorkflowTask? = null
     suspend fun poll(tenantId: String, queueName: String, workerId: String, leaseMs: Long = 30_000L): WorkflowTask?
     suspend fun heartbeat(taskId: UUID, taskToken: UUID, leaseMs: Long = 30_000L): Boolean
     suspend fun complete(taskId: UUID, taskToken: UUID): WorkflowTask?

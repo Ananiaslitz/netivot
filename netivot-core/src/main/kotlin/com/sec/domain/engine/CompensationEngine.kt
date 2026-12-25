@@ -11,6 +11,7 @@ import com.sec.domain.port.ActionResult
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

@@ -40,6 +40,6 @@ interface HumanTaskRepository {
         assignee: String? = null,
         limit: Int = 50
     ): List<HumanTask>
-    suspend fun claim(taskId: UUID, actor: String): HumanTask?
-    suspend fun complete(taskId: UUID, actor: String, approved: Boolean, formData: JsonObject): HumanTask?
+    suspend fun claim(taskId: UUID, actor: String, tenantId: String? = null): HumanTask?
+    suspend fun complete(taskId: UUID, actor: String, approved: Boolean, formData: JsonObject, tenantId: String? = null): HumanTask?
 }

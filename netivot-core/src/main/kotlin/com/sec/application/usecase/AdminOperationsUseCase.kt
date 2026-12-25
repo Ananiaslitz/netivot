@@ -27,9 +27,11 @@ class AdminOperationsUseCase(
         tenantId: String? = null,
         query: String? = null,
         limit: Int = 50,
-        offset: Int = 0
+        offset: Int = 0,
+        cursorCreatedAt: Instant? = null,
+        cursorId: UUID? = null
     ): List<Execution> {
-        return executionRepository.listExecutions(status, workflowName, tenantId, query, limit, offset)
+        return executionRepository.listExecutions(status, workflowName, tenantId, query, limit, offset, cursorCreatedAt, cursorId)
     }
 
     suspend fun getStats(

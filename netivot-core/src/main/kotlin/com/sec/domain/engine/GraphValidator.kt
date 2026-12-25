@@ -63,6 +63,15 @@ class GraphValidator(
                         "Workflow '${definition.name}' timer state '$stateName' must declare on_timeout or a transition"
                     )
                 }
+                val timerOnTimeout = node.onTimeout
+                if (timerOnTimeout != null &&
+                    timerOnTimeout != WorkflowDefinition.COMPENSATE_TARGET &&
+                    !definition.states.containsKey(timerOnTimeout)
+                ) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' timer state '$stateName' has invalid on_timeout target '$timerOnTimeout'"
+                    )
+                }
             }
             if (node.type == StateType.CHILD_WORKFLOW && node.childWorkflow.isNullOrBlank()) {
                 throw WorkflowValidationException(
@@ -75,9 +84,9 @@ class GraphValidator(
                         "Workflow '${definition.name}' map state '$stateName' must specify items_path"
                     )
                 }
-                if (node.action == null && node.childWorkflow.isNullOrBlank()) {
+                if (node.action == null) {
                     throw WorkflowValidationException(
-                        "Workflow '${definition.name}' map state '$stateName' must specify action or child_workflow"
+                        "Workflow '${definition.name}' map state '$stateName' must specify action"
                     )
                 }
             }
