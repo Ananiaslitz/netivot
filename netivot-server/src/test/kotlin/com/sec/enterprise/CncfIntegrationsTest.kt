@@ -280,7 +280,9 @@ class CncfIntegrationsTest {
             tenantId: String?,
             query: String?,
             limit: Int,
-            offset: Int
+            offset: Int,
+            cursorCreatedAt: Instant?,
+            cursorId: UUID?
         ): List<Execution> = emptyList()
         override suspend fun deleteExpiredTerminalExecutions(olderThanDays: Int, batchSize: Int): Int = 0
     }

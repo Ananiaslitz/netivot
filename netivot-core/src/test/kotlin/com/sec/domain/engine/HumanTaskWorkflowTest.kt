@@ -59,9 +59,9 @@ class HumanTaskWorkflowTest {
         override suspend fun findById(id: UUID) = tasks[id]
         override suspend fun listInbox(tenantId: String, status: HumanTaskStatus?, assignee: String?, limit: Int) =
             tasks.values.filter { it.tenantId == tenantId }.take(limit)
-        override suspend fun claim(taskId: UUID, actor: String) =
+        override suspend fun claim(taskId: UUID, actor: String, tenantId: String?) =
             tasks[taskId]?.copy(status = HumanTaskStatus.CLAIMED, claimedBy = actor)?.also { tasks[taskId] = it }
-        override suspend fun complete(taskId: UUID, actor: String, approved: Boolean, formData: JsonObject) =
+        override suspend fun complete(taskId: UUID, actor: String, approved: Boolean, formData: JsonObject, tenantId: String?) =
             tasks[taskId]?.copy(
                 status = if (approved) HumanTaskStatus.COMPLETED else HumanTaskStatus.REJECTED,
                 completedBy = actor,

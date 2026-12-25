@@ -81,10 +81,10 @@ class GrpcOpenFeatureRetentionTest {
             override suspend fun deleteRollout(workflowName: String, tenantId: String) = true
         }
         val defRepo = object : DefinitionRepository {
-            override suspend fun save(definition: WorkflowDefinition) {}
+            override suspend fun upsertAndVerify(definition: WorkflowDefinition) {}
             override suspend fun findLatest(name: String): WorkflowDefinition? = null
             override suspend fun findByNameAndVersion(name: String, version: String): WorkflowDefinition? = null
-            override suspend fun listLatest(): List<WorkflowDefinition> = emptyList()
+            override suspend fun findAllLatest(): List<WorkflowDefinition> = emptyList()
         }
 
         val useCase = FeatureFlagUseCase(flagPort, rolloutPort, defRepo)
@@ -138,7 +138,7 @@ class GrpcOpenFeatureRetentionTest {
             override suspend fun deleteExpiredTerminalExecutions(olderThanDays: Int, batchSize: Int) = 0
         }
         val defRepo = object : DefinitionRepository {
-            override suspend fun save(definition: WorkflowDefinition) {}
+            override suspend fun upsertAndVerify(definition: WorkflowDefinition) {}
             override suspend fun findLatest(name: String) = WorkflowDefinition(
                 name = "wf", version = "1.0.0", initialState = "DONE",
                 states = mapOf("DONE" to StateNode("DONE", StateType.END, terminalStatus = ExecutionStatus.COMPLETED)),
@@ -146,7 +146,7 @@ class GrpcOpenFeatureRetentionTest {
                 rawYaml = ""
             )
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
-            override suspend fun listLatest() = listOf(findLatest("wf"))
+            override suspend fun findAllLatest() = listOf(findLatest("wf"))
         }
         val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
         val comp = CompensationEngine(execRepo, dispatcher)
@@ -191,8 +191,17 @@ class GrpcOpenFeatureRetentionTest {
             server.stop()
         }
 
-        // Backpressure check: maxConcurrentRpcs = 0 -> immediate RESOURCE_EXHAUSTED
-        val saturatedService = NetivotGrpcService(startUc, resumeUc, execRepo, json, maxConcurrentRpcs = 0)
+        // Backpressure check: maxConcurrentRpcs = 1 with 1 in-flight call -> 2nd gets RESOURCE_EXHAUSTED
+        val enteredFirst = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        val blockingExecRepo = object : ExecutionRepository by execRepo {
+            override suspend fun findById(id: UUID): Execution? {
+                enteredFirst.countDown()
+                releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                return execRepo.findById(id)
+            }
+        }
+        val saturatedService = NetivotGrpcService(startUc, resumeUc, blockingExecRepo, json, maxConcurrentRpcs = 1)
         val saturatedServer = NetivotGrpcServer(0, saturatedService, authConfig)
         val satPort = saturatedServer.start()
         val satChannel = ManagedChannelBuilder.forAddress("127.0.0.1", satPort).usePlaintext().build()
@@ -202,16 +211,22 @@ class GrpcOpenFeatureRetentionTest {
                 put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer $tokenA")
             }
             val authedSatChannel = ClientInterceptors.intercept(satChannel, MetadataUtils.newAttachHeadersInterceptor(headersA))
+            val reqJson = json.encodeToString(GrpcGetExecutionRequest.serializer(), GrpcGetExecutionRequest(execId.toString()))
+            val inFlight = Thread {
+                runCatching {
+                    ClientCalls.blockingUnaryCall(authedSatChannel, NetivotGrpcService.GET_METHOD, io.grpc.CallOptions.DEFAULT, reqJson)
+                }
+            }
+            inFlight.start()
+            assertTrue(enteredFirst.await(3, java.util.concurrent.TimeUnit.SECONDS))
             val satErr = assertFailsWith<StatusRuntimeException> {
-                ClientCalls.blockingUnaryCall(
-                    authedSatChannel,
-                    NetivotGrpcService.GET_METHOD,
-                    io.grpc.CallOptions.DEFAULT,
-                    json.encodeToString(GrpcGetExecutionRequest.serializer(), GrpcGetExecutionRequest(execId.toString()))
-                )
+                ClientCalls.blockingUnaryCall(authedSatChannel, NetivotGrpcService.GET_METHOD, io.grpc.CallOptions.DEFAULT, reqJson)
             }
             assertEquals(Status.Code.RESOURCE_EXHAUSTED, satErr.status.code)
+            releaseFirst.countDown()
+            inFlight.join(3000)
         } finally {
+            releaseFirst.countDown()
             satChannel.shutdownNow()
             saturatedServer.stop()
         }

@@ -186,10 +186,10 @@ class TaskQueueTimerMapChildTest {
             rawYaml = ""
         )
         val defRepo = object : DefinitionRepository {
-            override suspend fun save(definition: WorkflowDefinition) {}
+            override suspend fun upsertAndVerify(definition: WorkflowDefinition) {}
             override suspend fun findLatest(name: String) = if (name == "sub-wf") childDef else mainDef
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
-            override suspend fun listLatest() = listOf(mainDef, childDef)
+            override suspend fun findAllLatest() = listOf(mainDef, childDef)
         }
         val dispatcher = ActionDispatcherPort { _, _, _, _, payload, _ ->
             ActionResult.Success(200, buildJsonObject { put("echo", payload["item"] ?: JsonPrimitive("ok")) })
