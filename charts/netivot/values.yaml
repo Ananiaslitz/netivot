@@ -41,7 +41,7 @@ env:
   START_RETENTION_WORKER: "true"
   DB_POOL_SIZE: "16"
   DB_POOL_MIN_IDLE: "4"
-  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55.0 -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55.0 -XX:MaxDirectMemorySize=128m -Xss512k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
 
 database:
   url: "jdbc:postgresql://postgres:5432/netivot"

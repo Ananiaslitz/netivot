@@ -85,8 +85,6 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.database.existingSecret }}
                   key: password
-            - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=65.0 -XX:MaxDirectMemorySize=128m -Xss512k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
