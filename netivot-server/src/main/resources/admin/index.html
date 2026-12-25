@@ -259,7 +259,7 @@
       <header
         class="sticky top-0 z-20 h-14 bg-[#0c1220]/90 backdrop-blur-md border-b border-slate-800/80 px-4 lg:px-6 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 flex-1 min-w-0">
-          <button onclick="toggleSidebar(true)"
+          <button onclick="toggleSidebar(true)" aria-label="Open navigation menu"
             class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -271,9 +271,9 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                 d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
-            <input id="quickSearch" type="text" placeholder="Search execution_id, correlation_id, or idempotency_key..."
+            <input id="quickSearch" type="text" aria-label="Search executions" placeholder="Search execution_id, correlation_id, or idempotency_key..."
               class="w-full bg-slate-950/80 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none transition-colors" />
-            <button id="clearSearchBtn" onclick="clearSearch()"
+            <button id="clearSearchBtn" onclick="clearSearch()" aria-label="Clear search"
               class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs">✕</button>
           </div>
         </div>
@@ -1254,7 +1254,7 @@ states:
   </div>
 
   <!-- TOAST STACK -->
-  <div id="toastStack" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+  <div id="toastStack" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
 
   <script>
     // ---------- State ----------
@@ -1430,8 +1430,9 @@ states:
 
     async function loadInboxView() {
       const body = document.getElementById('inboxBody');
+      const tenant = document.getElementById('filterTenant')?.value?.trim();
       try {
-        const tasks = await apiFetch('/v1/human-tasks?limit=50');
+        const tasks = await apiFetch('/v1/human-tasks?limit=50', { headers: tenant ? { 'X-Tenant-Id': tenant } : {} });
         body.innerHTML = (tasks || []).length
           ? tasks.map(t => `<tr class="hover:bg-slate-800/40">
               <td class="py-2.5 px-4"><div class="font-semibold text-white">${escapeHtml(t.title)}</div><div class="text-[11px] font-mono text-slate-400">${escapeHtml(t.state_name)}</div></td>
@@ -1452,8 +1453,13 @@ states:
     }
 
     async function claimHumanTask(taskId) {
+      const tenant = document.getElementById('filterTenant')?.value?.trim();
       try {
-        await apiFetch(`/v1/human-tasks/${encodeURIComponent(taskId)}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        await apiFetch(`/v1/human-tasks/${encodeURIComponent(taskId)}/claim`, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tenant ? { 'X-Tenant-Id': tenant } : {}),
+          body: '{}'
+        });
         showToast('Task claimed', 'success');
         await loadInboxView();
       } catch (err) {
@@ -1462,10 +1468,12 @@ states:
     }
 
     async function completeHumanTask(taskId, approved) {
+      if (!approved && !confirm('Reject this human task? This may trigger workflow compensation.')) return;
+      const tenant = document.getElementById('filterTenant')?.value?.trim();
       try {
         await apiFetch(`/v1/human-tasks/${encodeURIComponent(taskId)}/complete`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tenant ? { 'X-Tenant-Id': tenant } : {}),
           body: JSON.stringify({ approved, form_data: {} })
         });
         showToast(approved ? 'Task approved & saga resumed' : 'Task rejected & saga resumed', 'success');
@@ -2019,11 +2027,14 @@ states:
       const event = document.getElementById('resumeEventName').value.trim();
       const data = JSON.parse(document.getElementById('resumeData').value);
       try {
+        const tenant = (currentExecution && (currentExecution.tenant_id || currentExecution.tenantId)) ||
+          document.getElementById('filterTenant')?.value?.trim() || 'default';
         const res = await apiFetch('/v1/workflows/resume/' + encodeURIComponent(corrId), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Idempotency-Key': 'resume-' + crypto.randomUUID()
+            'Idempotency-Key': 'resume-' + crypto.randomUUID(),
+            'X-Tenant-Id': tenant
           },
           body: JSON.stringify({ event, data })
         });
