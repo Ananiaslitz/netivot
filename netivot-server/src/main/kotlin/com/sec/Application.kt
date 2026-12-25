@@ -287,13 +287,14 @@ fun Application.secModule(
         runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                 kotlinx.coroutines.coroutineScope {
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { timeoutWorker.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { reaperWorker.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { outboxWorker.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { retentionWorker.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { kafkaIngressWorker?.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { gitOpsWatcher?.stop() }
-                    kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.IO) { grpcServer?.stop() }
+                    val stopScope = this
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { timeoutWorker.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { reaperWorker.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { outboxWorker.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { retentionWorker.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { kafkaIngressWorker?.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { gitOpsWatcher?.stop() }
+                    stopScope.launch(kotlinx.coroutines.Dispatchers.IO) { grpcServer?.stop() }
                 }
             }
         }
