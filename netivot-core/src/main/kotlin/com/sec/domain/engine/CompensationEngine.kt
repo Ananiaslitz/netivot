@@ -84,8 +84,7 @@ class CompensationEngine(
                 execution.id, stepEvent.stateName, idempotencyKey
             )
 
-            when (
-                val result = coroutineScope {
+            val result = coroutineScope {
                     val heartbeatJob = launch {
                         var consecutiveErrors = 0
                         while (isActive) {
@@ -122,7 +121,7 @@ class CompensationEngine(
                         heartbeatJob.cancel()
                     }
                 }
-            ) {
+            when (result) {
                 is ActionResult.Success -> {
                     val mergedContext = JsonMerge.merge(current.contextData, result.body)
                     val auditPayload = JsonMerge.merge(

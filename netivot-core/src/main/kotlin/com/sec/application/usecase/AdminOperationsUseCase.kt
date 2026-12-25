@@ -11,6 +11,7 @@ import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.OutboxRepository
+import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
 

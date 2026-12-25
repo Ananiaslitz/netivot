@@ -164,7 +164,10 @@ class SagaEngine(
 
                 StateType.CHILD_WORKFLOW -> {
                     current = executeChildWorkflow(current, node, definition)
-                    if (current.status.isTerminal() || current.status == ExecutionStatus.COMPENSATING) {
+                    if (current.status.isTerminal() ||
+                        current.status == ExecutionStatus.COMPENSATING ||
+                        current.status == ExecutionStatus.WAITING_ASYNC
+                    ) {
                         return current
                     }
                     val target = resolveNextTarget(node, current.contextData)
