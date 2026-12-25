@@ -254,7 +254,7 @@ class SagaCoordinatorE2ETest {
 
         wireMock.verify(
             postRequestedFor(urlEqualTo("/ledger/holds"))
-                .withHeader("Idempotency-Key", equalTo("${started.executionId}:HOLD_FUNDS"))
+                .withHeader("Idempotency-Key", matching("${started.executionId}:HOLD_FUNDS:v\\d+"))
                 .withHeader("X-Trace-Id", equalTo("trace-happy-001"))
                 .withHeader("X-Fencing-Token", matching("\\d+"))
         )
