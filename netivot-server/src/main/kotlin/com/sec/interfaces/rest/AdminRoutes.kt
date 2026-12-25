@@ -91,10 +91,14 @@ fun Route.adminRoutes(
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
             val cursorCreatedAt = call.request.queryParameters["cursor_created_at"]?.takeIf { it.isNotBlank() }?.let {
-                runCatching { java.time.Instant.parse(it) }.getOrNull()
+                runCatching { java.time.Instant.parse(it) }.getOrElse {
+                    throw IllegalArgumentException("Invalid cursor_created_at ISO-8601 timestamp")
+                }
             }
             val cursorId = call.request.queryParameters["cursor_id"]?.takeIf { it.isNotBlank() }?.let {
-                runCatching { UUID.fromString(it) }.getOrNull()
+                runCatching { UUID.fromString(it) }.getOrElse {
+                    throw IllegalArgumentException("Invalid cursor_id UUID")
+                }
             }
 
             val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, query, limit, offset, cursorCreatedAt, cursorId)

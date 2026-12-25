@@ -557,6 +557,7 @@ class PostgresExecutionRepository(
                         SELECT id FROM workflow_executions
                         WHERE status IN ('COMPLETED', 'FAILED', 'COMPENSATED', 'COMPENSATION_FAILED')
                           AND updated_at <= NOW() - (? * INTERVAL '1 day')
+                        ORDER BY updated_at ASC
                         LIMIT ?
                     )
                     """.trimIndent()

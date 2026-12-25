@@ -31,7 +31,7 @@ class PostgresOutboxRepository(
                         WITH pending_rows AS (
                             SELECT id, execution_id, event_type, payload::text AS payload_json, status, attempts, created_at, published_at
                             FROM workflow_outbox
-                            WHERE status = 'PENDING'
+                            WHERE status = 'PENDING' AND next_retry_at <= NOW()
                             ORDER BY created_at ASC
                             FOR UPDATE SKIP LOCKED
                             LIMIT ?
@@ -135,6 +135,7 @@ class PostgresOutboxRepository(
                     SET attempts = attempts + 1,
                         claimed_at = NULL,
                         fencing_token = NULL,
+                        next_retry_at = NOW() + (POWER(2, LEAST(attempts, 6)) * INTERVAL '1 second'),
                         status = CASE WHEN attempts + 1 >= ? THEN 'DEAD_LETTER' ELSE 'PENDING' END
                     WHERE id = ? AND status = 'PROCESSING'$extraFilter
                 """.trimIndent()

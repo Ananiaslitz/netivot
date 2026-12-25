@@ -84,6 +84,11 @@ class GraphValidator(
                         "Workflow '${definition.name}' map state '$stateName' must specify items_path"
                     )
                 }
+                if (node.maxConcurrency != null && node.maxConcurrency <= 0) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' map state '$stateName' max_concurrency must be positive"
+                    )
+                }
                 if (node.action == null) {
                     throw WorkflowValidationException(
                         "Workflow '${definition.name}' map state '$stateName' must specify action"
@@ -149,6 +154,11 @@ class GraphValidator(
                     )
                 }
                 transition.condition?.let { expr ->
+                    if (node.type == StateType.TIMER) {
+                        throw WorkflowValidationException(
+                            "Workflow '${definition.name}' timer state '$stateName' must not declare conditional transitions"
+                        )
+                    }
                     try {
                         conditionEvaluator.validateSyntax(expr)
                     } catch (e: Exception) {

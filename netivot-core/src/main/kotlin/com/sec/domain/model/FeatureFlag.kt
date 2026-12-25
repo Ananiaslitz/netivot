@@ -59,6 +59,7 @@ data class WorkflowRollout(
     val workflowName: String,
     val tenantId: String = "*",
     val targetVersion: String,
+    val baselineVersion: String? = null,
     val percentage: Int,
     val enabled: Boolean = true,
     val updatedAt: Instant = Instant.now()

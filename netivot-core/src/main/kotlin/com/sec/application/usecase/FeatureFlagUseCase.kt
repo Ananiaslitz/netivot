@@ -86,21 +86,28 @@ class FeatureFlagUseCase(
         tenantId: String = "*",
         targetVersion: String,
         percentage: Int,
-        enabled: Boolean = true
+        enabled: Boolean = true,
+        baselineVersion: String? = null
     ): WorkflowRollout {
         val cleanWf = workflowName.trim()
         val cleanVer = targetVersion.trim()
+        val cleanBase = baselineVersion?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanWf.isEmpty() || cleanVer.isEmpty()) {
             throw IllegalArgumentException("workflowName and targetVersion must not be blank")
         }
         definitionRepository.findByNameAndVersion(cleanWf, cleanVer)
             ?: throw WorkflowNotFoundException("Workflow '$cleanWf' version '$cleanVer' is not registered")
+        if (cleanBase != null) {
+            definitionRepository.findByNameAndVersion(cleanWf, cleanBase)
+                ?: throw WorkflowNotFoundException("Workflow '$cleanWf' baseline version '$cleanBase' is not registered")
+        }
 
         return workflowRolloutPort.upsertRollout(
             WorkflowRollout(
                 workflowName = cleanWf,
                 tenantId = tenantId.trim().ifEmpty { "*" },
                 targetVersion = cleanVer,
+                baselineVersion = cleanBase,
                 percentage = percentage,
                 enabled = enabled,
                 updatedAt = Instant.now()
@@ -135,10 +142,17 @@ class FeatureFlagUseCase(
         routingKey: String
     ): WorkflowDefinition {
         val rollout = workflowRolloutPort.findEffectiveRollout(workflowName, tenantId)
-        if (rollout != null && rollout.enabled && rollout.percentage > 0) {
-            val bucket = deterministicBucket("$workflowName:$tenantId:$routingKey")
-            if (bucket < rollout.percentage) {
-                definitionRepository.findByNameAndVersion(workflowName, rollout.targetVersion)?.let {
+        if (rollout != null && rollout.enabled) {
+            if (rollout.percentage > 0) {
+                val bucket = deterministicBucket("$workflowName:$tenantId:$routingKey")
+                if (bucket < rollout.percentage) {
+                    definitionRepository.findByNameAndVersion(workflowName, rollout.targetVersion)?.let {
+                        return it
+                    }
+                }
+            }
+            if (!rollout.baselineVersion.isNullOrBlank()) {
+                definitionRepository.findByNameAndVersion(workflowName, rollout.baselineVersion)?.let {
                     return it
                 }
             }

@@ -70,6 +70,7 @@ data class EvaluateFlagResponse(
 data class UpsertRolloutRequest(
     @SerialName("tenant_id") val tenantId: String = "*",
     @SerialName("target_version") val targetVersion: String,
+    @SerialName("baseline_version") val baselineVersion: String? = null,
     val percentage: Int,
     val enabled: Boolean = true
 )
@@ -79,6 +80,7 @@ data class WorkflowRolloutResponse(
     @SerialName("workflow_name") val workflowName: String,
     @SerialName("tenant_id") val tenantId: String,
     @SerialName("target_version") val targetVersion: String,
+    @SerialName("baseline_version") val baselineVersion: String? = null,
     val percentage: Int,
     val enabled: Boolean,
     @SerialName("updated_at") val updatedAt: String
@@ -110,6 +112,7 @@ fun WorkflowRollout.toResponse() = WorkflowRolloutResponse(
     workflowName = workflowName,
     tenantId = tenantId,
     targetVersion = targetVersion,
+    baselineVersion = baselineVersion,
     percentage = percentage,
     enabled = enabled,
     updatedAt = updatedAt.toString()
@@ -177,7 +180,8 @@ fun Route.featureFlagRoutes(featureFlagUseCase: FeatureFlagUseCase) {
                     tenantId = req.tenantId,
                     targetVersion = req.targetVersion,
                     percentage = req.percentage,
-                    enabled = req.enabled
+                    enabled = req.enabled,
+                    baselineVersion = req.baselineVersion
                 )
                 call.respond(HttpStatusCode.OK, saved.toResponse())
             }

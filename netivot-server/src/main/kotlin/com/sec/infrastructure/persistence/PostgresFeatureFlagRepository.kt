@@ -124,7 +124,7 @@ class PostgresFeatureFlagRepository(
             dataSource.connection.use { conn ->
                 conn.prepareStatement(
                     """
-                    SELECT workflow_name, tenant_id, target_version, percentage, enabled, updated_at
+                    SELECT workflow_name, tenant_id, target_version, baseline_version, percentage, enabled, updated_at
                     FROM workflow_rollouts
                     WHERE workflow_name = ? AND tenant_id IN (?, '*')
                     ORDER BY CASE WHEN tenant_id = '*' THEN 1 ELSE 0 END ASC
@@ -142,7 +142,7 @@ class PostgresFeatureFlagRepository(
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """
-                SELECT workflow_name, tenant_id, target_version, percentage, enabled, updated_at
+                SELECT workflow_name, tenant_id, target_version, baseline_version, percentage, enabled, updated_at
                 FROM workflow_rollouts
                 ORDER BY workflow_name ASC, tenant_id ASC
                 """.trimIndent()
@@ -158,21 +158,23 @@ class PostgresFeatureFlagRepository(
         dataSource.connection.use { conn ->
             conn.prepareStatement(
                 """
-                INSERT INTO workflow_rollouts (workflow_name, tenant_id, target_version, percentage, enabled, updated_at)
-                VALUES (?, ?, ?, ?, ?, NOW())
+                INSERT INTO workflow_rollouts (workflow_name, tenant_id, target_version, baseline_version, percentage, enabled, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
                 ON CONFLICT (workflow_name, tenant_id) DO UPDATE SET
                     target_version = EXCLUDED.target_version,
+                    baseline_version = EXCLUDED.baseline_version,
                     percentage = EXCLUDED.percentage,
                     enabled = EXCLUDED.enabled,
                     updated_at = NOW()
-                RETURNING workflow_name, tenant_id, target_version, percentage, enabled, updated_at
+                RETURNING workflow_name, tenant_id, target_version, baseline_version, percentage, enabled, updated_at
                 """.trimIndent()
             ).use { ps ->
                 ps.setString(1, rollout.workflowName)
                 ps.setString(2, rollout.tenantId)
                 ps.setString(3, rollout.targetVersion)
-                ps.setInt(4, rollout.percentage)
-                ps.setBoolean(5, rollout.enabled)
+                ps.setString(4, rollout.baselineVersion)
+                ps.setInt(5, rollout.percentage)
+                ps.setBoolean(6, rollout.enabled)
                 ps.executeQuery().use { rs ->
                     rs.next()
                     rs.toRollout()
@@ -218,6 +220,7 @@ class PostgresFeatureFlagRepository(
         workflowName = getString("workflow_name"),
         tenantId = getString("tenant_id"),
         targetVersion = getString("target_version"),
+        baselineVersion = getString("baseline_version"),
         percentage = getInt("percentage"),
         enabled = getBoolean("enabled"),
         updatedAt = getTimestamp("updated_at").toInstant()
