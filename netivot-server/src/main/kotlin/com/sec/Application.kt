@@ -202,7 +202,8 @@ fun Application.secModule(
         sagaMetrics,
         taskQueueRepository = taskQueueRepository,
         definitionRepository = definitionRepository,
-        humanTaskRepository = humanTaskRepository
+        humanTaskRepository = humanTaskRepository,
+        signalRepository = signalRepository
     )
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)

@@ -574,7 +574,7 @@ class PostgresExecutionRepository(
             """
             SELECT id, workflow_name, workflow_version, idempotency_key, correlation_id,
                    current_state, status, context_data::text AS context_json, timeout_at, trace_id,
-                   tenant_id, version, created_at, updated_at
+                   tenant_id, version, created_at, updated_at, parent_execution_id, parent_state_name
             FROM workflow_executions
             WHERE tenant_id = ? AND idempotency_key = ?
             """.trimIndent()
