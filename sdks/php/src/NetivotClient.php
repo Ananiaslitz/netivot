@@ -216,6 +216,74 @@ final class NetivotClient
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function pollTask(string $queueName, string $workerId, int $leaseMs = 30000, ?string $tenantId = null): array
+    {
+        return $this->requestJson(
+            'POST',
+            '/v1/tasks/poll',
+            ['queue_name' => $queueName, 'worker_id' => $workerId, 'lease_ms' => $leaseMs],
+            ['X-Tenant-Id' => $this->resolveTenant($tenantId)]
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     */
+    public function completeTask(string $taskId, string $taskToken, array $result = [], ?string $tenantId = null): ExecutionSnapshot
+    {
+        $data = $this->requestJson(
+            'POST',
+            '/v1/tasks/' . rawurlencode($taskId) . '/complete',
+            ['task_token' => $taskToken, 'result' => (object) $result],
+            ['X-Tenant-Id' => $this->resolveTenant($tenantId)]
+        );
+        return ExecutionSnapshot::fromArray($data);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function sendSignal(string $correlationId, string $signalName, array $payload = [], ?string $tenantId = null): array
+    {
+        return $this->requestJson(
+            'POST',
+            '/v1/workflows/signals/' . rawurlencode($correlationId) . '/' . rawurlencode($signalName),
+            $payload === [] ? (object) [] : $payload,
+            ['X-Tenant-Id' => $this->resolveTenant($tenantId)]
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listHumanTasks(?string $tenantId = null): array
+    {
+        return $this->requestJson(
+            'GET',
+            '/v1/human-tasks',
+            null,
+            ['X-Tenant-Id' => $this->resolveTenant($tenantId)]
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $formData
+     */
+    public function completeHumanTask(string $taskId, bool $approved, array $formData = [], ?string $tenantId = null): ExecutionSnapshot
+    {
+        $data = $this->requestJson(
+            'POST',
+            '/v1/human-tasks/' . rawurlencode($taskId) . '/complete',
+            ['approved' => $approved, 'form_data' => (object) $formData],
+            ['X-Tenant-Id' => $this->resolveTenant($tenantId)]
+        );
+        return ExecutionSnapshot::fromArray($data);
+    }
+
+    /**
      * @param array<string, mixed>|null $body
      * @param array<string, string> $extraHeaders
      * @return array<mixed>

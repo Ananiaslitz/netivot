@@ -311,6 +311,82 @@ func (c *Client) UpdateTenantStatus(ctx context.Context, tenantID string, status
 	return &out, nil
 }
 
+func (c *Client) PollTask(ctx context.Context, queueName, workerID string, leaseMs int64, opts *RequestOptions) (map[string]any, error) {
+	tenant := c.tenantID
+	if opts != nil && strings.TrimSpace(opts.TenantID) != "" {
+		tenant = opts.TenantID
+	}
+	var out map[string]any
+	err := c.doJSONWithRetry(ctx, http.MethodPost, "/v1/tasks/poll", map[string]any{
+		"queue_name": queueName,
+		"worker_id":  workerID,
+		"lease_ms":   leaseMs,
+	}, map[string]string{"X-Tenant-Id": tenant}, &out)
+	return out, err
+}
+
+func (c *Client) CompleteTask(ctx context.Context, taskID, taskToken string, result map[string]any, opts *RequestOptions) (*ExecutionSnapshot, error) {
+	tenant := c.tenantID
+	if opts != nil && strings.TrimSpace(opts.TenantID) != "" {
+		tenant = opts.TenantID
+	}
+	if result == nil {
+		result = map[string]any{}
+	}
+	var out ExecutionSnapshot
+	path := "/v1/tasks/" + url.PathEscape(taskID) + "/complete"
+	if err := c.doJSONWithRetry(ctx, http.MethodPost, path, map[string]any{
+		"task_token": taskToken,
+		"result":     result,
+	}, map[string]string{"X-Tenant-Id": tenant}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) SendSignal(ctx context.Context, correlationID, signalName string, payload map[string]any, opts *RequestOptions) (map[string]any, error) {
+	tenant := c.tenantID
+	if opts != nil && strings.TrimSpace(opts.TenantID) != "" {
+		tenant = opts.TenantID
+	}
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	var out map[string]any
+	path := "/v1/workflows/signals/" + url.PathEscape(correlationID) + "/" + url.PathEscape(signalName)
+	err := c.doJSONWithRetry(ctx, http.MethodPost, path, payload, map[string]string{"X-Tenant-Id": tenant}, &out)
+	return out, err
+}
+
+func (c *Client) ListHumanTasks(ctx context.Context, opts *RequestOptions) ([]map[string]any, error) {
+	tenant := c.tenantID
+	if opts != nil && strings.TrimSpace(opts.TenantID) != "" {
+		tenant = opts.TenantID
+	}
+	var out []map[string]any
+	err := c.doJSONWithRetry(ctx, http.MethodGet, "/v1/human-tasks", nil, map[string]string{"X-Tenant-Id": tenant}, &out)
+	return out, err
+}
+
+func (c *Client) CompleteHumanTask(ctx context.Context, taskID string, approved bool, formData map[string]any, opts *RequestOptions) (*ExecutionSnapshot, error) {
+	tenant := c.tenantID
+	if opts != nil && strings.TrimSpace(opts.TenantID) != "" {
+		tenant = opts.TenantID
+	}
+	if formData == nil {
+		formData = map[string]any{}
+	}
+	var out ExecutionSnapshot
+	path := "/v1/human-tasks/" + url.PathEscape(taskID) + "/complete"
+	if err := c.doJSONWithRetry(ctx, http.MethodPost, path, map[string]any{
+		"approved":  approved,
+		"form_data": formData,
+	}, map[string]string{"X-Tenant-Id": tenant}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) doJSONWithRetry(ctx context.Context, method, path string, body any, headers map[string]string, out any) error {
 	maxAttempts := c.retryPolicy.MaxAttempts
 	if maxAttempts < 1 {

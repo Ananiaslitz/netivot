@@ -214,6 +214,81 @@ export class NetivotClient {
     );
   }
 
+  async pollTask(
+    queueName: string,
+    workerId: string,
+    leaseMs = 30000,
+    options: RequestOptions = {}
+  ): Promise<Record<string, unknown>> {
+    const tenant = options.tenantId?.trim() || this.tenantId;
+    return this.requestJson<Record<string, unknown>>(
+      "POST",
+      "/v1/tasks/poll",
+      { queue_name: queueName, worker_id: workerId, lease_ms: leaseMs },
+      { "X-Tenant-Id": tenant },
+      options.signal
+    );
+  }
+
+  async completeTask(
+    taskId: string,
+    taskToken: string,
+    result: Record<string, unknown> = {},
+    options: RequestOptions = {}
+  ): Promise<ExecutionSnapshot> {
+    const tenant = options.tenantId?.trim() || this.tenantId;
+    return this.requestJson<ExecutionSnapshot>(
+      "POST",
+      `/v1/tasks/${encodeURIComponent(taskId)}/complete`,
+      { task_token: taskToken, result },
+      { "X-Tenant-Id": tenant },
+      options.signal
+    );
+  }
+
+  async sendSignal(
+    correlationId: string,
+    signalName: string,
+    payload: Record<string, unknown> = {},
+    options: RequestOptions = {}
+  ): Promise<Record<string, unknown>> {
+    const tenant = options.tenantId?.trim() || this.tenantId;
+    return this.requestJson<Record<string, unknown>>(
+      "POST",
+      `/v1/workflows/signals/${encodeURIComponent(correlationId)}/${encodeURIComponent(signalName)}`,
+      payload,
+      { "X-Tenant-Id": tenant },
+      options.signal
+    );
+  }
+
+  async listHumanTasks(options: RequestOptions = {}): Promise<Record<string, unknown>[]> {
+    const tenant = options.tenantId?.trim() || this.tenantId;
+    return this.requestJson<Record<string, unknown>[]>(
+      "GET",
+      "/v1/human-tasks",
+      undefined,
+      { "X-Tenant-Id": tenant },
+      options.signal
+    );
+  }
+
+  async completeHumanTask(
+    taskId: string,
+    approved: boolean,
+    formData: Record<string, unknown> = {},
+    options: RequestOptions = {}
+  ): Promise<ExecutionSnapshot> {
+    const tenant = options.tenantId?.trim() || this.tenantId;
+    return this.requestJson<ExecutionSnapshot>(
+      "POST",
+      `/v1/human-tasks/${encodeURIComponent(taskId)}/complete`,
+      { approved, form_data: formData },
+      { "X-Tenant-Id": tenant },
+      options.signal
+    );
+  }
+
   private async requestJson<T>(
     method: string,
     path: string,

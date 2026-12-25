@@ -372,6 +372,117 @@ paths:
                 type: array
                 items:
                   type: object
+  /v1/tasks/poll:
+    post:
+      summary: Poll next pending task from a pull-based task queue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [queue_name, worker_id]
+              properties:
+                queue_name: { type: string }
+                worker_id: { type: string }
+                lease_ms: { type: integer, default: 30000 }
+      responses:
+        "200":
+          description: Polled task or found=false
+  /v1/tasks/{taskId}/heartbeat:
+    post:
+      summary: Extend lease for an in-flight task
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Heartbeat status }
+  /v1/tasks/{taskId}/complete:
+    post:
+      summary: Complete a leased task and resume its workflow
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Workflow execution snapshot }
+  /v1/tasks/{taskId}/fail:
+    post:
+      summary: Fail a leased task and trigger workflow failure/compensation
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Workflow execution snapshot }
+  /v1/workflows/signals/{correlationId}/{signalName}:
+    post:
+      summary: Send a durable signal to a workflow correlation ID
+      parameters:
+        - name: correlationId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: signalName
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "202": { description: Signal buffered }
+  /v1/workflows/signals/{correlationId}:
+    get:
+      summary: List signals for a correlation ID
+      parameters:
+        - name: correlationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Signal list }
+  /v1/human-tasks:
+    get:
+      summary: List human-in-the-loop inbox tasks
+      responses:
+        "200": { description: Human task list }
+  /v1/human-tasks/{taskId}/claim:
+    post:
+      summary: Claim a human task for an operator
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Claimed task }
+  /v1/human-tasks/{taskId}/complete:
+    post:
+      summary: Approve or reject a human task and resume the saga
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Workflow execution snapshot }
+  /v1/admin/executions/{executionId}/reset:
+    post:
+      summary: Time-travel reset an execution to a prior sequence number
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Re-executed workflow snapshot }
+  /v1/admin/workflows/validate:
+    post:
+      summary: Validate workflow YAML and render Mermaid DAG
+      responses:
+        "200": { description: Validation result }
   /health/live:
     get:
       summary: Liveness probe
@@ -621,6 +732,7 @@ components:
       properties:
         tenant_id: { type: string, default: "*" }
         target_version: { type: string }
+        baseline_version: { type: string, nullable: true }
         percentage: { type: integer, minimum: 0, maximum: 100 }
         enabled: { type: boolean, default: true }
     WorkflowRolloutResponse:
@@ -629,6 +741,7 @@ components:
         workflow_name: { type: string }
         tenant_id: { type: string }
         target_version: { type: string }
+        baseline_version: { type: string, nullable: true }
         percentage: { type: integer }
         enabled: { type: boolean }
         updated_at: { type: string }
