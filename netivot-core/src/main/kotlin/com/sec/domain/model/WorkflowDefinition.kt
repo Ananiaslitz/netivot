@@ -7,6 +7,7 @@ enum class StateType {
     TIMER,
     CHILD_WORKFLOW,
     MAP,
+    HUMAN_TASK,
     END
 }
 
@@ -24,6 +25,15 @@ data class Transition(
     val target: String
 )
 
+data class HumanTaskSpec(
+    val title: String,
+    val assignee: String? = null,
+    val candidateGroups: List<String> = emptyList(),
+    val slaMs: Long? = null,
+    val onSlaBreach: String? = null,
+    val formSchemaJson: String? = null
+)
+
 data class StateNode(
     val name: String,
     val type: StateType,
@@ -37,7 +47,8 @@ data class StateNode(
     val durationMs: Long? = null,
     val childWorkflow: String? = null,
     val itemsPath: String? = null,
-    val maxConcurrency: Int? = null
+    val maxConcurrency: Int? = null,
+    val humanTask: HumanTaskSpec? = null
 )
 
 data class InputPropertySchema(

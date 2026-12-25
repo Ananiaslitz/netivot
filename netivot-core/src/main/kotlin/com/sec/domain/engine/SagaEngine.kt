@@ -16,6 +16,8 @@ import com.sec.domain.port.ActionDispatcherPort
 import com.sec.domain.port.ActionResult
 import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.HumanTask
+import com.sec.domain.port.HumanTaskRepository
 import com.sec.domain.port.NoOpSagaMetrics
 import com.sec.domain.port.SagaMetricsPort
 import com.sec.domain.port.TaskQueueRepository
@@ -45,7 +47,8 @@ class SagaEngine(
     private val metrics: SagaMetricsPort = NoOpSagaMetrics,
     private val leaseHeartbeatIntervalMs: Long = 20_000L,
     private val taskQueueRepository: TaskQueueRepository? = null,
-    private val definitionRepository: DefinitionRepository? = null
+    private val definitionRepository: DefinitionRepository? = null,
+    private val humanTaskRepository: HumanTaskRepository? = null
 ) {
     private val logger = LoggerFactory.getLogger(SagaEngine::class.java)
 
@@ -205,6 +208,43 @@ class SagaEngine(
                     )
                 }
 
+                StateType.HUMAN_TASK -> {
+                    val spec = node.humanTask
+                    val slaExpiresAt = spec?.slaMs?.let { Instant.now().plusMillis(it) }
+                    val schemaObj = spec?.formSchemaJson?.let { raw ->
+                        runCatching {
+                            kotlinx.serialization.json.Json.decodeFromString(JsonObject.serializer(), raw)
+                        }.getOrNull()
+                    } ?: JsonObject(emptyMap())
+                    val task = HumanTask(
+                        tenantId = current.tenantId,
+                        executionId = current.id,
+                        stateName = node.name,
+                        title = spec?.title ?: "Approval Required: ${node.name}",
+                        assignee = spec?.assignee,
+                        candidateGroups = spec?.candidateGroups.orEmpty(),
+                        formSchema = schemaObj,
+                        slaExpiresAt = slaExpiresAt
+                    )
+                    humanTaskRepository?.create(task)
+                    current = executionRepository.updateAndAppendEvent(
+                        execution = current.copy(
+                            status = ExecutionStatus.WAITING_ASYNC,
+                            timeoutAt = slaExpiresAt,
+                            updatedAt = Instant.now()
+                        ),
+                        stateName = node.name,
+                        eventType = EventType.ASYNC_WAITING,
+                        payload = buildJsonObject {
+                            put("human_task_id", JsonPrimitive(task.id.toString()))
+                            put("title", JsonPrimitive(task.title))
+                            slaExpiresAt?.let { put("sla_expires_at", JsonPrimitive(it.toString())) }
+                        }
+                    )
+                    logger.info("Workflow executionId={} waiting for human_task id={} state={}", current.id, task.id, node.name)
+                    return current
+                }
+
                 StateType.ASYNC_WAIT -> {
                     val afterAction = executeStepActionIfPresent(current, node, definition)
                         ?: return executionRepository.findById(current.id) ?: current
@@ -314,10 +354,10 @@ class SagaEngine(
             }
         )
 
-        val onTimeout = if (node.type == StateType.TIMER) {
-            node.onTimeout ?: node.transitions.firstOrNull()?.target ?: WorkflowDefinition.COMPENSATE_TARGET
-        } else {
-            node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
+        val onTimeout = when (node.type) {
+            StateType.TIMER -> node.onTimeout ?: node.transitions.firstOrNull()?.target ?: WorkflowDefinition.COMPENSATE_TARGET
+            StateType.HUMAN_TASK -> node.humanTask?.onSlaBreach ?: node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
+            else -> node.onTimeout ?: WorkflowDefinition.COMPENSATE_TARGET
         }
         if (onTimeout == WorkflowDefinition.COMPENSATE_TARGET) {
             return compensationEngine.compensate(

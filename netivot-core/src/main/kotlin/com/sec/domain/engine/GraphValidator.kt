@@ -82,6 +82,29 @@ class GraphValidator(
                 }
             }
 
+            if (node.type == StateType.HUMAN_TASK) {
+                val slaMs = node.humanTask?.slaMs
+                if (slaMs != null && slaMs <= 0) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' human_task state '$stateName' must specify positive sla_ms"
+                    )
+                }
+                val breachTarget = node.humanTask?.onSlaBreach
+                if (breachTarget != null &&
+                    breachTarget != WorkflowDefinition.COMPENSATE_TARGET &&
+                    !definition.states.containsKey(breachTarget)
+                ) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' human_task state '$stateName' has invalid on_sla_breach '$breachTarget'"
+                    )
+                }
+                if (node.transitions.isEmpty()) {
+                    throw WorkflowValidationException(
+                        "Workflow '${definition.name}' human_task state '$stateName' must have at least one transition"
+                    )
+                }
+            }
+
             if (node.type == StateType.END && (node.transitions.isNotEmpty() || node.onTimeout != null)) {
                 throw WorkflowValidationException(
                     "Workflow '${definition.name}' end state '$stateName' must not declare transitions or on_timeout"
@@ -161,7 +184,7 @@ class GraphValidator(
                 }
             }
 
-            val onTimeout = node.onTimeout
+            val onTimeout = node.onTimeout ?: node.humanTask?.onSlaBreach
             if (onTimeout != null) {
                 if (onTimeout == WorkflowDefinition.COMPENSATE_TARGET) {
                     canTerminateDirectly = true

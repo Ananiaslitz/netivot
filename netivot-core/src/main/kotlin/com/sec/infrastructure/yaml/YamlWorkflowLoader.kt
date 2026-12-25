@@ -4,6 +4,7 @@ import com.charleskorn.kaml.Yaml
 import com.sec.domain.engine.GraphValidator
 import com.sec.domain.model.ActionSpec
 import com.sec.domain.model.ExecutionStatus
+import com.sec.domain.model.HumanTaskSpec
 import com.sec.domain.model.InputPropertySchema
 import com.sec.domain.model.InputSchema
 import com.sec.domain.model.StateNode
@@ -36,6 +37,20 @@ data class YamlTransitionDto(
 )
 
 @Serializable
+data class YamlHumanTaskDto(
+    val title: String = "Human Task",
+    val assignee: String? = null,
+    @SerialName("candidate_groups")
+    val candidateGroups: List<String> = emptyList(),
+    @SerialName("sla_ms")
+    val slaMs: Long? = null,
+    @SerialName("on_sla_breach")
+    val onSlaBreach: String? = null,
+    @SerialName("form_schema_json")
+    val formSchemaJson: String? = null
+)
+
+@Serializable
 data class YamlStateDto(
     val type: String,
     val action: YamlActionDto? = null,
@@ -55,7 +70,9 @@ data class YamlStateDto(
     @SerialName("items_path")
     val itemsPath: String? = null,
     @SerialName("max_concurrency")
-    val maxConcurrency: Int? = null
+    val maxConcurrency: Int? = null,
+    @SerialName("human_task")
+    val humanTask: YamlHumanTaskDto? = null
 )
 
 @Serializable
@@ -158,6 +175,7 @@ class YamlWorkflowLoader(
                 "timer" -> StateType.TIMER
                 "child_workflow" -> StateType.CHILD_WORKFLOW
                 "map" -> StateType.MAP
+                "human_task" -> StateType.HUMAN_TASK
                 "end" -> StateType.END
                 else -> throw WorkflowValidationException(
                     "Unknown state type '${stateDto.type}' in state '$stateName' of workflow '${dto.name}'"
@@ -188,7 +206,17 @@ class YamlWorkflowLoader(
                 durationMs = stateDto.durationMs,
                 childWorkflow = stateDto.childWorkflow,
                 itemsPath = stateDto.itemsPath,
-                maxConcurrency = stateDto.maxConcurrency
+                maxConcurrency = stateDto.maxConcurrency,
+                humanTask = stateDto.humanTask?.let {
+                    HumanTaskSpec(
+                        title = it.title,
+                        assignee = it.assignee,
+                        candidateGroups = it.candidateGroups,
+                        slaMs = it.slaMs,
+                        onSlaBreach = it.onSlaBreach,
+                        formSchemaJson = it.formSchemaJson
+                    )
+                }
             )
         }
 

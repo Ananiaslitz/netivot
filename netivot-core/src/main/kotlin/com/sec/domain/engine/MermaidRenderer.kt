@@ -17,6 +17,7 @@ object MermaidRenderer {
                 StateType.TIMER -> "$name([\"$name (timer)\"])"
                 StateType.CHILD_WORKFLOW -> "$name[[\"$name (child_workflow)\"]]"
                 StateType.MAP -> "$name{{\"$name (map)\"}}"
+                StateType.HUMAN_TASK -> "$name[/\"$name (human_task)\"/]"
                 StateType.END -> "$name(((\"$name (end)\")))"
             }
             sb.appendLine("    $shape")
