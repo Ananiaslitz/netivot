@@ -289,7 +289,7 @@ class NetivotClient private constructor(
         leaseMs: Long = 30_000L,
         tenantId: String? = null
     ): JsonObject {
-        val effectiveTenant = resolveTenant(tenantId)
+        val effectiveTenant = tenantId?.takeIf { it.isNotBlank() } ?: this.tenantId
         return executeWithRetry {
             httpClient.request("$baseUrl/v1/tasks/poll") {
                 method = HttpMethod.Post
@@ -307,14 +307,14 @@ class NetivotClient private constructor(
         result: JsonObject = JsonObject(emptyMap()),
         tenantId: String? = null
     ): ExecutionSnapshotResponse {
-        val effectiveTenant = resolveTenant(tenantId)
+        val effectiveTenant = tenantId?.takeIf { it.isNotBlank() } ?: this.tenantId
         return executeWithRetry {
             httpClient.request("$baseUrl/v1/tasks/$taskId/complete") {
                 method = HttpMethod.Post
                 contentType(ContentType.Application.Json)
                 header("X-Tenant-Id", effectiveTenant)
                 if (!bearerToken.isNullOrBlank()) header("Authorization", "Bearer $bearerToken")
-                setBody("""{"task_token":"$taskToken","result":${json.encodeToString(JsonObject.serializer(), result)}}""")
+                setBody("""{"task_token":"$taskToken","result":${Json.encodeToString(JsonObject.serializer(), result)}}""")
             }
         }
     }
@@ -325,7 +325,7 @@ class NetivotClient private constructor(
         payload: JsonObject = JsonObject(emptyMap()),
         tenantId: String? = null
     ): JsonObject {
-        val effectiveTenant = resolveTenant(tenantId)
+        val effectiveTenant = tenantId?.takeIf { it.isNotBlank() } ?: this.tenantId
         return executeWithRetry {
             httpClient.request("$baseUrl/v1/workflows/signals/${correlationId.encodeURLPathPart()}/${signalName.encodeURLPathPart()}") {
                 method = HttpMethod.Post
@@ -338,7 +338,7 @@ class NetivotClient private constructor(
     }
 
     suspend fun listHumanTasks(tenantId: String? = null): List<JsonObject> {
-        val effectiveTenant = resolveTenant(tenantId)
+        val effectiveTenant = tenantId?.takeIf { it.isNotBlank() } ?: this.tenantId
         return executeWithRetry {
             httpClient.request("$baseUrl/v1/human-tasks") {
                 method = HttpMethod.Get
@@ -354,14 +354,14 @@ class NetivotClient private constructor(
         formData: JsonObject = JsonObject(emptyMap()),
         tenantId: String? = null
     ): ExecutionSnapshotResponse {
-        val effectiveTenant = resolveTenant(tenantId)
+        val effectiveTenant = tenantId?.takeIf { it.isNotBlank() } ?: this.tenantId
         return executeWithRetry {
             httpClient.request("$baseUrl/v1/human-tasks/$taskId/complete") {
                 method = HttpMethod.Post
                 contentType(ContentType.Application.Json)
                 header("X-Tenant-Id", effectiveTenant)
                 if (!bearerToken.isNullOrBlank()) header("Authorization", "Bearer $bearerToken")
-                setBody("""{"approved":$approved,"form_data":${json.encodeToString(JsonObject.serializer(), formData)}}""")
+                setBody("""{"approved":$approved,"form_data":${Json.encodeToString(JsonObject.serializer(), formData)}}""")
             }
         }
     }
