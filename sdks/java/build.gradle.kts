@@ -2,7 +2,7 @@ plugins {
     `java-library`
 }
 
-group = "com.sec.sdk"
+group = "io.github.ananiaslitz"
 version = "1.0.0"
 
 java {

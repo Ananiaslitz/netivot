@@ -4,7 +4,7 @@ plugins {
 }
 
 allprojects {
-    group = "com.sec"
+    group = "io.github.ananiaslitz"
     version = "1.0.0"
 
     repositories {

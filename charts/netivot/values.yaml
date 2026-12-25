@@ -1,7 +1,7 @@
 replicaCount: 2
 
 image:
-  repository: ghcr.io/netivot/netivot
+  repository: ghcr.io/ananiaslitz/netivot
   pullPolicy: IfNotPresent
   tag: "1.0.0"
 
@@ -41,7 +41,7 @@ env:
   START_RETENTION_WORKER: "true"
   DB_POOL_SIZE: "16"
   DB_POOL_MIN_IDLE: "4"
-  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55.0 -XX:MaxDirectMemorySize=128m -Xss512k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+  JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=55.0 -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -Xss512k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
 
 database:
   url: "jdbc:postgresql://postgres:5432/netivot"

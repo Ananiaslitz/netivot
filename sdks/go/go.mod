@@ -1,3 +1,3 @@
-module github.com/diegoananias/netivot-go
+module github.com/Ananiaslitz/netivot/sdks/go
 
 go 1.23

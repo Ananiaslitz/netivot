@@ -25,7 +25,7 @@ publishing {
             pom {
                 name.set("netivot-contracts")
                 description.set("Shared DTOs and state enums for Netivot Saga Execution Coordinator")
-                url.set("https://github.com/netivot/netivot")
+                url.set("https://github.com/Ananiaslitz/netivot")
                 licenses {
                     license {
                         name.set("Apache License, Version 2.0")
@@ -34,13 +34,13 @@ publishing {
                 }
                 developers {
                     developer {
-                        id.set("netivot")
+                        id.set("Ananiaslitz")
                         name.set("Netivot Maintainers")
                     }
                 }
                 scm {
-                    connection.set("scm:git:git://github.com/netivot/netivot.git")
-                    url.set("https://github.com/netivot/netivot")
+                    connection.set("scm:git:git://github.com/Ananiaslitz/netivot.git")
+                    url.set("https://github.com/Ananiaslitz/netivot")
                 }
             }
         }
