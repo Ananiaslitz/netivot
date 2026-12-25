@@ -59,10 +59,10 @@ data class WorkflowRollout(
     val workflowName: String,
     val tenantId: String = "*",
     val targetVersion: String,
-    val baselineVersion: String? = null,
     val percentage: Int,
     val enabled: Boolean = true,
-    val updatedAt: Instant = Instant.now()
+    val updatedAt: Instant = Instant.now(),
+    val baselineVersion: String? = null
 ) {
     init {
         require(percentage in 0..100) { "Rollout percentage must be between 0 and 100" }

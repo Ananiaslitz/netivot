@@ -191,8 +191,15 @@ class TaskQueueTimerMapChildTest {
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
             override suspend fun findAllLatest() = listOf(mainDef, childDef)
         }
-        val dispatcher = ActionDispatcherPort { _, _, _, _, payload, _ ->
-            ActionResult.Success(200, buildJsonObject { put("echo", payload["item"] ?: JsonPrimitive("ok")) })
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ) = ActionResult.Success(200, buildJsonObject { put("echo", payload["item"] ?: JsonPrimitive("ok")) })
         }
         val comp = CompensationEngine(execRepo, dispatcher)
         val engine = SagaEngine(execRepo, dispatcher, ConditionEvaluator(), comp, taskQueueRepository = taskQueue, definitionRepository = defRepo)
@@ -266,7 +273,16 @@ class TaskQueueTimerMapChildTest {
             override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
             override suspend fun findAllLatest() = listOf(parentDef, asyncChildDef)
         }
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ) = ActionResult.Success(200, JsonObject(emptyMap()))
+        }
         val engine = SagaEngine(execRepo, dispatcher, ConditionEvaluator(), CompensationEngine(execRepo, dispatcher), definitionRepository = defRepo)
         val now = Instant.now()
         val exec = Execution(UuidV7.generate(), "parent-wf", "1.0.0", "idem-p", "corr-p", "CALL_CHILD", ExecutionStatus.RUNNING, JsonObject(emptyMap()), createdAt = now, updatedAt = now)

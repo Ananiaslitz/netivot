@@ -101,7 +101,16 @@ class HumanTaskWorkflowTest {
 
         val execRepo = InMemoryExecRepo()
         val humanRepo = InMemoryHumanRepo()
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: com.sec.domain.model.ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ) = ActionResult.Success(200, JsonObject(emptyMap()))
+        }
         val comp = CompensationEngine(execRepo, dispatcher)
         val engine = SagaEngine(execRepo, dispatcher, ConditionEvaluator(), comp, humanTaskRepository = humanRepo)
 

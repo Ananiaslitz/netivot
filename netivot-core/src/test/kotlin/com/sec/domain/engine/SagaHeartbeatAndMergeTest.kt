@@ -96,9 +96,18 @@ class SagaHeartbeatAndMergeTest {
     @Test
     fun `SagaEngine aborts slow step with OptimisticLockException when renewLease returns false`() = runBlocking {
         val repo = StubExecRepo(listOf(Result.success(false)))
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ ->
-            delay(300L)
-            ActionResult.Success(200, JsonObject(emptyMap()))
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ): ActionResult {
+                delay(300L)
+                return ActionResult.Success(200, JsonObject(emptyMap()))
+            }
         }
         val cond = ConditionEvaluator()
         val comp = CompensationEngine(repo, dispatcher, leaseHeartbeatIntervalMs = 20L)
@@ -113,9 +122,18 @@ class SagaHeartbeatAndMergeTest {
     @Test
     fun `SagaEngine aborts after 2 consecutive renewLease exceptions instead of masking DB partition`() = runBlocking {
         val repo = StubExecRepo(listOf(Result.failure(RuntimeException("DB down")), Result.failure(RuntimeException("DB down"))))
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ ->
-            delay(300L)
-            ActionResult.Success(200, JsonObject(emptyMap()))
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ): ActionResult {
+                delay(300L)
+                return ActionResult.Success(200, JsonObject(emptyMap()))
+            }
         }
         val cond = ConditionEvaluator()
         val comp = CompensationEngine(repo, dispatcher, leaseHeartbeatIntervalMs = 20L)
@@ -130,9 +148,18 @@ class SagaHeartbeatAndMergeTest {
     @Test
     fun `CompensationEngine aborts when renewLease returns false`() = runBlocking {
         val repo = StubExecRepo(listOf(Result.success(false)))
-        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ ->
-            delay(300L)
-            ActionResult.Success(200, JsonObject(emptyMap()))
+        val dispatcher = object : ActionDispatcherPort {
+            override suspend fun dispatch(
+                action: ActionSpec,
+                executionId: UUID,
+                idempotencyKey: String,
+                traceId: String?,
+                payload: JsonObject,
+                fencingToken: Long?
+            ): ActionResult {
+                delay(300L)
+                return ActionResult.Success(200, JsonObject(emptyMap()))
+            }
         }
         val comp = CompensationEngine(repo, dispatcher, leaseHeartbeatIntervalMs = 20L)
 
