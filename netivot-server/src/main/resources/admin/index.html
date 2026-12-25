@@ -168,6 +168,22 @@
             </svg>
             Outbox DLQ &amp; Audit
           </button>
+          <button onclick="switchView('inbox')" id="nav-inbox"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
+            Human Inbox
+          </button>
+          <button onclick="switchView('studio')" id="nav-studio"
+            class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            Workflow Studio
+          </button>
 
           <div class="pt-4 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Observability
             &amp; API</div>
@@ -706,6 +722,91 @@
             </table>
           </div>
         </section>
+      </main>
+
+      <!-- VIEW: HUMAN TASKS INBOX -->
+      <main id="view-inbox" class="flex-1 p-5 lg:p-6 space-y-5 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white">Human Tasks Inbox</h1>
+            <p class="text-xs text-slate-400">Claim, approve, or reject human-in-the-loop workflow approvals with SLA tracking</p>
+          </div>
+          <button onclick="loadInboxView()"
+            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">
+            Refresh Inbox
+          </button>
+        </div>
+
+        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4">Title / State</th>
+                  <th class="py-3 px-4">Execution ID</th>
+                  <th class="py-3 px-4">Assignee / Claimed</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">SLA Expires</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inboxBody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW: WORKFLOW STUDIO -->
+      <main id="view-studio" class="flex-1 p-5 lg:p-6 space-y-5 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold text-white">Workflow Studio (Live YAML &amp; DAG Validator)</h1>
+            <p class="text-xs text-slate-400">Author declarative sagas with real-time GraphValidator, CEL syntax check, and Mermaid preview</p>
+          </div>
+          <button onclick="validateStudioYaml()"
+            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors">
+            Validate &amp; Render DAG
+          </button>
+        </div>
+
+        <div id="studioValidationBanner" class="hidden rounded-lg px-4 py-2.5 text-xs"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-col gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Workflow YAML</span>
+            <textarea id="studioYamlInput" rows="22" spellcheck="false"
+              class="w-full rounded-lg bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-500">name: approval-demo
+version: 1.0.0
+initial_state: MANAGER_APPROVAL
+states:
+  MANAGER_APPROVAL:
+    type: human_task
+    human_task:
+      title: "Approve Transfer"
+      candidate_groups: ["finance"]
+      sla_ms: 86400000
+      on_sla_breach: COMPENSATE
+    transitions:
+      - condition: "payload.approved == true"
+        target: SETTLE
+      - target: COMPENSATE
+  SETTLE:
+    type: task
+    action:
+      url: "https://httpbin.org/post"
+    transitions:
+      - target: DONE
+  DONE:
+    type: end
+    terminal_status: COMPLETED</textarea>
+          </section>
+          <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-col gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Live DAG Preview</span>
+            <div id="studioMermaidOutput" class="flex-1 min-h-[380px] rounded-lg bg-slate-950/70 border border-slate-800 p-4 overflow-auto flex items-center justify-center text-xs text-slate-500">
+              Click "Validate &amp; Render DAG" to preview
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
@@ -1310,7 +1411,7 @@
     }
 
     function switchView(view) {
-      ['executions', 'workflows', 'simulate', 'tenants', 'flags', 'dlq'].forEach(v => {
+      ['executions', 'workflows', 'simulate', 'tenants', 'flags', 'dlq', 'inbox', 'studio'].forEach(v => {
         document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
         const nav = document.getElementById('nav-' + v);
         if (v === view) {
@@ -1324,6 +1425,83 @@
       if (view === 'tenants') loadTenantsView();
       if (view === 'flags') loadFlagsAndRolloutsView();
       if (view === 'dlq') loadDlqAndAuditView();
+      if (view === 'inbox') loadInboxView();
+    }
+
+    async function loadInboxView() {
+      const body = document.getElementById('inboxBody');
+      try {
+        const tasks = await apiFetch('/v1/human-tasks?limit=50');
+        body.innerHTML = (tasks || []).length
+          ? tasks.map(t => `<tr class="hover:bg-slate-800/40">
+              <td class="py-2.5 px-4"><div class="font-semibold text-white">${escapeHtml(t.title)}</div><div class="text-[11px] font-mono text-slate-400">${escapeHtml(t.state_name)}</div></td>
+              <td class="py-2.5 px-4 font-mono text-sky-400">${escapeHtml(t.execution_id)}</td>
+              <td class="py-2.5 px-4 text-slate-300">${escapeHtml(t.claimed_by || t.assignee || 'Unassigned')}</td>
+              <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[11px]">${escapeHtml(t.status)}</span></td>
+              <td class="py-2.5 px-4 text-slate-400 tabular-nums">${escapeHtml(t.sla_expires_at || '—')}</td>
+              <td class="py-2.5 px-4 text-right space-x-1">
+                <button onclick="claimHumanTask('${escapeHtml(t.id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Claim</button>
+                <button onclick="completeHumanTask('${escapeHtml(t.id)}', true)" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Approve</button>
+                <button onclick="completeHumanTask('${escapeHtml(t.id)}', false)" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white">Reject</button>
+              </td>
+            </tr>`).join('')
+          : '<tr><td colspan="6" class="py-6 text-center text-slate-500">No pending human tasks.</td></tr>';
+      } catch (err) {
+        showToast('Failed to load Human Inbox: ' + err.message, 'error');
+      }
+    }
+
+    async function claimHumanTask(taskId) {
+      try {
+        await apiFetch(`/v1/human-tasks/${encodeURIComponent(taskId)}/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        showToast('Task claimed', 'success');
+        await loadInboxView();
+      } catch (err) {
+        showToast('Claim failed: ' + err.message, 'error');
+      }
+    }
+
+    async function completeHumanTask(taskId, approved) {
+      try {
+        await apiFetch(`/v1/human-tasks/${encodeURIComponent(taskId)}/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approved, form_data: {} })
+        });
+        showToast(approved ? 'Task approved & saga resumed' : 'Task rejected & saga resumed', 'success');
+        await loadInboxView();
+      } catch (err) {
+        showToast('Complete task failed: ' + err.message, 'error');
+      }
+    }
+
+    async function validateStudioYaml() {
+      const yaml = document.getElementById('studioYamlInput').value;
+      const banner = document.getElementById('studioValidationBanner');
+      const out = document.getElementById('studioMermaidOutput');
+      try {
+        const res = await apiFetch('/v1/admin/workflows/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ yaml })
+        });
+        banner.classList.remove('hidden');
+        if (res.valid) {
+          banner.className = 'rounded-lg px-4 py-2.5 text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300';
+          banner.textContent = `Valid workflow: ${res.name} v${res.version}`;
+          if (window.mermaid && res.mermaid) {
+            const { svg } = await window.mermaid.render('studio-svg-' + Date.now(), res.mermaid);
+            out.innerHTML = svg;
+          } else {
+            out.textContent = res.mermaid || '';
+          }
+        } else {
+          banner.className = 'rounded-lg px-4 py-2.5 text-xs bg-rose-500/15 border border-rose-500/30 text-rose-300';
+          banner.textContent = res.error || 'Validation failed';
+        }
+      } catch (err) {
+        showToast('Validation error: ' + err.message, 'error');
+      }
     }
 
     async function loadDlqAndAuditView() {
