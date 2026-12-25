@@ -41,6 +41,8 @@ import com.sec.interfaces.rest.configureGlobalErrorHandling
 import com.sec.interfaces.rest.docsRoutes
 import com.sec.interfaces.rest.executionQueryRoutes
 import com.sec.interfaces.rest.featureFlagRoutes
+import com.sec.interfaces.rest.humanTaskAndStudioRoutes
+import com.sec.interfaces.rest.taskAndSignalRoutes
 import com.sec.interfaces.rest.tenantRoutes
 import com.sec.interfaces.rest.workflowRoutes
 import io.ktor.http.HttpStatusCode
@@ -55,6 +57,7 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
+import io.ktor.server.request.path
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -152,14 +155,14 @@ fun Application.secModule(
         val propagator = GlobalOpenTelemetry.getPropagators().textMapPropagator
         val extracted = propagator.extract(
             io.opentelemetry.context.Context.root(),
-            call.request,
+            context.request,
             object : io.opentelemetry.context.propagation.TextMapGetter<io.ktor.server.request.ApplicationRequest> {
                 override fun keys(carrier: io.ktor.server.request.ApplicationRequest): Iterable<String> = carrier.headers.names()
                 override fun get(carrier: io.ktor.server.request.ApplicationRequest?, key: String): String? = carrier?.headers?.get(key)
             }
         )
         val tracer = GlobalOpenTelemetry.getTracer("netivot-http")
-        val span = tracer.spanBuilder("${call.request.local.method.value} ${call.request.path()}")
+        val span = tracer.spanBuilder("${context.request.local.method.value} ${context.request.path()}")
             .setParent(extracted)
             .setSpanKind(io.opentelemetry.api.trace.SpanKind.SERVER)
             .startSpan()

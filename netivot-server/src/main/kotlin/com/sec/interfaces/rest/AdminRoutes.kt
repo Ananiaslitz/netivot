@@ -11,8 +11,11 @@ import com.sec.domain.port.DefinitionRepository
 import com.sec.domain.port.PolicyEvaluatorPort
 import com.sec.domain.port.PolicyInput
 import com.sec.infrastructure.security.AuthPrincipalKey
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveText
