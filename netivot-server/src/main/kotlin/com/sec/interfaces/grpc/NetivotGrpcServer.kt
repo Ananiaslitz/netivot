@@ -8,6 +8,7 @@ import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.model.OptimisticLockException
 import com.sec.domain.model.WorkflowNotFoundException
 import com.sec.domain.port.ExecutionRepository
+import com.sec.domain.port.TaskQueueRepository
 import com.sec.infrastructure.security.AuthConfig
 import com.sec.infrastructure.security.AuthPrincipal
 import com.sec.infrastructure.security.JwksKeyProvider
@@ -73,12 +74,30 @@ data class GrpcGetExecutionRequest(
     val tenantId: String? = null
 )
 
+@Serializable
+data class GrpcPollTaskRequest(
+    val queueName: String,
+    val workerId: String,
+    val tenantId: String = "default",
+    val leaseMs: Long = 30_000L
+)
+
+@Serializable
+data class GrpcTaskTokenRequest(
+    val taskId: String,
+    val taskToken: String,
+    val leaseMs: Long = 30_000L,
+    val result: JsonObject = JsonObject(emptyMap()),
+    val errorMessage: String? = null
+)
+
 class NetivotGrpcService(
     private val startWorkflowUseCase: StartWorkflowUseCase,
     private val resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,
     private val executionRepository: ExecutionRepository,
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
-    maxConcurrentRpcs: Int = 64
+    maxConcurrentRpcs: Int = 64,
+    private val taskQueueRepository: TaskQueueRepository? = null
 ) : BindableService {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -229,6 +248,172 @@ class NetivotGrpcService(
                     }
                 }
             )
+            .addMethod(
+                POLL_TASK_METHOD,
+                ServerCalls.asyncUnaryCall { raw, observer ->
+                    if (!rpcSemaphore.tryAcquire()) {
+                        observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Too many concurrent gRPC requests").asRuntimeException())
+                        return@asyncUnaryCall
+                    }
+                    val principal = AUTH_PRINCIPAL_CTX_KEY.get()
+                    scope.launch {
+                        try {
+                            if (principal != null && SecRole.SEC_EXECUTOR !in principal.roles && SecRole.SEC_ADMIN !in principal.roles) {
+                                throw SecurityException("Insufficient role for PollTask")
+                            }
+                            val repo = taskQueueRepository ?: throw IllegalStateException("TaskQueueRepository not configured")
+                            val req = json.decodeFromString(GrpcPollTaskRequest.serializer(), raw)
+                            val tenantId = resolveEffectiveTenant(req.tenantId, principal)
+                            val task = repo.poll(tenantId, req.queueName, req.workerId, req.leaseMs)
+                            val payload = if (task == null) {
+                                """{"found":false}"""
+                            } else {
+                                json.encodeToString(
+                                    com.sec.interfaces.rest.PollTaskHttpResponse.serializer(),
+                                    com.sec.interfaces.rest.PollTaskHttpResponse(
+                                        found = true,
+                                        taskId = task.id.toString(),
+                                        taskToken = task.taskToken.toString(),
+                                        executionId = task.executionId.toString(),
+                                        stateName = task.stateName,
+                                        payload = task.payload
+                                    )
+                                )
+                            }
+                            observer.onNext(payload)
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(mapGrpcError(e))
+                        } finally {
+                            rpcSemaphore.release()
+                        }
+                    }
+                }
+            )
+            .addMethod(
+                HEARTBEAT_TASK_METHOD,
+                ServerCalls.asyncUnaryCall { raw, observer ->
+                    if (!rpcSemaphore.tryAcquire()) {
+                        observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Too many concurrent gRPC requests").asRuntimeException())
+                        return@asyncUnaryCall
+                    }
+                    val principal = AUTH_PRINCIPAL_CTX_KEY.get()
+                    scope.launch {
+                        try {
+                            if (principal != null && SecRole.SEC_EXECUTOR !in principal.roles && SecRole.SEC_ADMIN !in principal.roles) {
+                                throw SecurityException("Insufficient role for HeartbeatTask")
+                            }
+                            val repo = taskQueueRepository ?: throw IllegalStateException("TaskQueueRepository not configured")
+                            val req = json.decodeFromString(GrpcTaskTokenRequest.serializer(), raw)
+                            val taskId = UUID.fromString(req.taskId)
+                            if (principal != null) {
+                                val existing = repo.findById(taskId)
+                                if (existing != null && existing.tenantId != principal.tenantId) {
+                                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                                }
+                            }
+                            val renewed = repo.heartbeat(taskId, UUID.fromString(req.taskToken), req.leaseMs)
+                            observer.onNext("""{"renewed":$renewed}""")
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(mapGrpcError(e))
+                        } finally {
+                            rpcSemaphore.release()
+                        }
+                    }
+                }
+            )
+            .addMethod(
+                COMPLETE_TASK_METHOD,
+                ServerCalls.asyncUnaryCall { raw, observer ->
+                    if (!rpcSemaphore.tryAcquire()) {
+                        observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Too many concurrent gRPC requests").asRuntimeException())
+                        return@asyncUnaryCall
+                    }
+                    val principal = AUTH_PRINCIPAL_CTX_KEY.get()
+                    scope.launch {
+                        try {
+                            if (principal != null && SecRole.SEC_EXECUTOR !in principal.roles && SecRole.SEC_ADMIN !in principal.roles) {
+                                throw SecurityException("Insufficient role for CompleteTask")
+                            }
+                            val repo = taskQueueRepository ?: throw IllegalStateException("TaskQueueRepository not configured")
+                            val req = json.decodeFromString(GrpcTaskTokenRequest.serializer(), raw)
+                            val taskId = UUID.fromString(req.taskId)
+                            val token = UUID.fromString(req.taskToken)
+                            if (principal != null) {
+                                val existing = repo.findById(taskId)
+                                if (existing != null && existing.tenantId != principal.tenantId) {
+                                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                                }
+                            }
+                            val task = repo.complete(taskId, token)
+                                ?: throw InvalidExecutionStateException("Task '$taskId' lease expired or token invalid")
+                            val exec = executionRepository.findById(task.executionId)
+                                ?: throw ExecutionNotFoundException("Execution '${task.executionId}' not found")
+                            val updated = resumeAsyncWorkflowUseCase.execute(
+                                correlationId = exec.correlationId,
+                                event = "TASK_COMPLETED",
+                                data = req.result,
+                                idempotencyKey = "task-complete:$taskId:$token",
+                                tenantId = task.tenantId
+                            )
+                            observer.onNext(json.encodeToString(com.sec.contracts.ExecutionSnapshotResponse.serializer(), updated.toSnapshotResponse()))
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(mapGrpcError(e))
+                        } finally {
+                            rpcSemaphore.release()
+                        }
+                    }
+                }
+            )
+            .addMethod(
+                FAIL_TASK_METHOD,
+                ServerCalls.asyncUnaryCall { raw, observer ->
+                    if (!rpcSemaphore.tryAcquire()) {
+                        observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Too many concurrent gRPC requests").asRuntimeException())
+                        return@asyncUnaryCall
+                    }
+                    val principal = AUTH_PRINCIPAL_CTX_KEY.get()
+                    scope.launch {
+                        try {
+                            if (principal != null && SecRole.SEC_EXECUTOR !in principal.roles && SecRole.SEC_ADMIN !in principal.roles) {
+                                throw SecurityException("Insufficient role for FailTask")
+                            }
+                            val repo = taskQueueRepository ?: throw IllegalStateException("TaskQueueRepository not configured")
+                            val req = json.decodeFromString(GrpcTaskTokenRequest.serializer(), raw)
+                            val taskId = UUID.fromString(req.taskId)
+                            val token = UUID.fromString(req.taskToken)
+                            if (principal != null) {
+                                val existing = repo.findById(taskId)
+                                if (existing != null && existing.tenantId != principal.tenantId) {
+                                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                                }
+                            }
+                            val task = repo.fail(taskId, token)
+                                ?: throw InvalidExecutionStateException("Task '$taskId' lease expired or token invalid")
+                            val exec = executionRepository.findById(task.executionId)
+                                ?: throw ExecutionNotFoundException("Execution '${task.executionId}' not found")
+                            val errData = kotlinx.serialization.json.buildJsonObject {
+                                put("error", kotlinx.serialization.json.JsonPrimitive(req.errorMessage ?: "Worker task failed"))
+                            }
+                            val updated = resumeAsyncWorkflowUseCase.execute(
+                                correlationId = exec.correlationId,
+                                event = "TASK_FAILED",
+                                data = errData,
+                                idempotencyKey = "task-fail:$taskId:$token",
+                                tenantId = task.tenantId
+                            )
+                            observer.onNext(json.encodeToString(com.sec.contracts.ExecutionSnapshotResponse.serializer(), updated.toSnapshotResponse()))
+                            observer.onCompleted()
+                        } catch (e: Exception) {
+                            observer.onError(mapGrpcError(e))
+                        } finally {
+                            rpcSemaphore.release()
+                        }
+                    }
+                }
+            )
             .build()
     }
 
@@ -261,6 +446,34 @@ class NetivotGrpcService(
         val GET_METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder<String, String>()
             .setType(MethodDescriptor.MethodType.UNARY)
             .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE_NAME, "GetExecution"))
+            .setRequestMarshaller(UTF8_MARSHALLER)
+            .setResponseMarshaller(UTF8_MARSHALLER)
+            .build()
+
+        val POLL_TASK_METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder<String, String>()
+            .setType(MethodDescriptor.MethodType.UNARY)
+            .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE_NAME, "PollTask"))
+            .setRequestMarshaller(UTF8_MARSHALLER)
+            .setResponseMarshaller(UTF8_MARSHALLER)
+            .build()
+
+        val HEARTBEAT_TASK_METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder<String, String>()
+            .setType(MethodDescriptor.MethodType.UNARY)
+            .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE_NAME, "HeartbeatTask"))
+            .setRequestMarshaller(UTF8_MARSHALLER)
+            .setResponseMarshaller(UTF8_MARSHALLER)
+            .build()
+
+        val COMPLETE_TASK_METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder<String, String>()
+            .setType(MethodDescriptor.MethodType.UNARY)
+            .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE_NAME, "CompleteTask"))
+            .setRequestMarshaller(UTF8_MARSHALLER)
+            .setResponseMarshaller(UTF8_MARSHALLER)
+            .build()
+
+        val FAIL_TASK_METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder<String, String>()
+            .setType(MethodDescriptor.MethodType.UNARY)
+            .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE_NAME, "FailTask"))
             .setRequestMarshaller(UTF8_MARSHALLER)
             .setResponseMarshaller(UTF8_MARSHALLER)
             .build()

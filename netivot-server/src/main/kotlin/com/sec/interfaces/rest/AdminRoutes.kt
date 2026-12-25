@@ -90,8 +90,14 @@ fun Route.adminRoutes(
             val query = call.request.queryParameters["query"] ?: call.request.queryParameters["q"]
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+            val cursorCreatedAt = call.request.queryParameters["cursor_created_at"]?.takeIf { it.isNotBlank() }?.let {
+                runCatching { java.time.Instant.parse(it) }.getOrNull()
+            }
+            val cursorId = call.request.queryParameters["cursor_id"]?.takeIf { it.isNotBlank() }?.let {
+                runCatching { UUID.fromString(it) }.getOrNull()
+            }
 
-            val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, query, limit, offset)
+            val list = adminOperationsUseCase.listExecutions(status, workflowName, tenantId, query, limit, offset, cursorCreatedAt, cursorId)
                 .map { it.toSnapshotResponse() }
             call.respond(HttpStatusCode.OK, list)
         }
@@ -151,7 +157,6 @@ fun Route.adminRoutes(
             val tenantId = principal?.tenantId
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val replayed = adminOperationsUseCase.replayCompensationFailed(workflowName, tenantId, limit)
-                .map { it.toSnapshotResponse() }
             auditLogRepository?.record(
                 AuditEntry(
                     tenantId = tenantId ?: "default",
@@ -162,7 +167,13 @@ fun Route.adminRoutes(
                     details = JsonObject(mapOf("count" to JsonPrimitive(replayed.size)))
                 )
             )
-            call.respond(HttpStatusCode.OK, replayed)
+            call.respond(
+                HttpStatusCode.OK,
+                buildJsonObject {
+                    put("replayed", JsonPrimitive(replayed.size))
+                    put("execution_ids", kotlinx.serialization.json.JsonArray(replayed.map { JsonPrimitive(it.id.toString()) }))
+                }
+            )
         }
 
         get("/outbox/dlq") {

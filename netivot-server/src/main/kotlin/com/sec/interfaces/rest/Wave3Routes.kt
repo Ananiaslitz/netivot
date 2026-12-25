@@ -3,6 +3,7 @@ package com.sec.interfaces.rest
 import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
 import com.sec.domain.engine.MermaidRenderer
 import com.sec.domain.model.ExecutionNotFoundException
+import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.port.ExecutionRepository
 import com.sec.domain.port.HumanTask
 import com.sec.domain.port.HumanTaskRepository
@@ -90,22 +91,32 @@ fun Route.wave3Routes(
         post("/{taskId}/claim") {
             val taskId = UUID.fromString(call.parameters["taskId"])
             val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val tenantId = principal?.tenantId ?: headerTenant
             val raw = call.receiveText()
             val req = if (raw.isBlank()) ClaimHumanTaskRequest() else json.decodeFromString(ClaimHumanTaskRequest.serializer(), raw)
             val actor = principal?.subject ?: req.actor?.takeIf { it.isNotBlank() } ?: "operator"
-            val claimed = humanTaskRepository.claim(taskId, actor)
-                ?: throw IllegalStateException("Human task '$taskId' not found or already completed")
+            val claimed = humanTaskRepository.claim(taskId, actor, tenantId)
+                ?: throw InvalidExecutionStateException("Human task '$taskId' not found, claimed by another operator, or already completed")
             call.respond(HttpStatusCode.OK, claimed.toResponse())
         }
 
         post("/{taskId}/complete") {
             val taskId = UUID.fromString(call.parameters["taskId"])
             val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val tenantId = principal?.tenantId ?: headerTenant
             val raw = call.receiveText()
             val req = if (raw.isBlank()) CompleteHumanTaskRequest() else json.decodeFromString(CompleteHumanTaskRequest.serializer(), raw)
             val actor = principal?.subject ?: req.actor?.takeIf { it.isNotBlank() } ?: "operator"
-            val completed = humanTaskRepository.complete(taskId, actor, req.approved, req.formData)
-                ?: throw IllegalStateException("Human task '$taskId' not found or already completed")
+            val completed = humanTaskRepository.complete(taskId, actor, req.approved, req.formData, tenantId)
+                ?: throw InvalidExecutionStateException("Human task '$taskId' not found, claimed by another operator, or already completed")
             val exec = executionRepository.findById(completed.executionId)
                 ?: throw ExecutionNotFoundException("Execution '${completed.executionId}' not found")
             val event = if (req.approved) "HUMAN_APPROVED" else "HUMAN_REJECTED"

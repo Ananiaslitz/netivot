@@ -232,7 +232,7 @@ fun Application.secModule(
     val grpcServer = if (settings.grpcPort > 0) {
         com.sec.interfaces.grpc.NetivotGrpcServer(
             settings.grpcPort,
-            com.sec.interfaces.grpc.NetivotGrpcService(startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionRepository, appJson),
+            com.sec.interfaces.grpc.NetivotGrpcService(startWorkflowUseCase, resumeAsyncWorkflowUseCase, executionRepository, appJson, taskQueueRepository = taskQueueRepository),
             settings.authConfig
         )
     } else null

@@ -3,6 +3,7 @@ package com.sec.interfaces.rest
 import com.sec.application.usecase.AdminOperationsUseCase
 import com.sec.application.usecase.ResumeAsyncWorkflowUseCase
 import com.sec.domain.model.ExecutionNotFoundException
+import com.sec.domain.model.InvalidExecutionStateException
 import com.sec.domain.port.AuditEntry
 import com.sec.domain.port.AuditLogRepository
 import com.sec.domain.port.ExecutionRepository
@@ -93,6 +94,18 @@ fun Route.wave2Routes(
 
         post("/{taskId}/heartbeat") {
             val taskId = UUID.fromString(call.parameters["taskId"])
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val effectiveTenant = principal?.tenantId ?: headerTenant
+            if (effectiveTenant != null) {
+                val existing = taskQueueRepository.findById(taskId)
+                if (existing != null && existing.tenantId != effectiveTenant) {
+                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                }
+            }
             val req = json.decodeFromString(TaskTokenHttpRequest.serializer(), call.receiveText())
             val token = UUID.fromString(req.taskToken)
             val renewed = taskQueueRepository.heartbeat(taskId, token, req.leaseMs)
@@ -101,10 +114,22 @@ fun Route.wave2Routes(
 
         post("/{taskId}/complete") {
             val taskId = UUID.fromString(call.parameters["taskId"])
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val effectiveTenant = principal?.tenantId ?: headerTenant
+            if (effectiveTenant != null) {
+                val existing = taskQueueRepository.findById(taskId)
+                if (existing != null && existing.tenantId != effectiveTenant) {
+                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                }
+            }
             val req = json.decodeFromString(TaskTokenHttpRequest.serializer(), call.receiveText())
             val token = UUID.fromString(req.taskToken)
             val task = taskQueueRepository.complete(taskId, token)
-                ?: throw IllegalStateException("Task '$taskId' lease expired or token invalid")
+                ?: throw InvalidExecutionStateException("Task '$taskId' lease expired or token invalid")
             val exec = executionRepository.findById(task.executionId)
                 ?: throw ExecutionNotFoundException("Execution '${task.executionId}' not found")
             val updated = resumeAsyncWorkflowUseCase.execute(
@@ -119,10 +144,22 @@ fun Route.wave2Routes(
 
         post("/{taskId}/fail") {
             val taskId = UUID.fromString(call.parameters["taskId"])
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val effectiveTenant = principal?.tenantId ?: headerTenant
+            if (effectiveTenant != null) {
+                val existing = taskQueueRepository.findById(taskId)
+                if (existing != null && existing.tenantId != effectiveTenant) {
+                    throw SecurityException("Tenant mismatch for task '$taskId'")
+                }
+            }
             val req = json.decodeFromString(TaskTokenHttpRequest.serializer(), call.receiveText())
             val token = UUID.fromString(req.taskToken)
             val task = taskQueueRepository.fail(taskId, token)
-                ?: throw IllegalStateException("Task '$taskId' lease expired or token invalid")
+                ?: throw InvalidExecutionStateException("Task '$taskId' lease expired or token invalid")
             val exec = executionRepository.findById(task.executionId)
                 ?: throw ExecutionNotFoundException("Execution '${task.executionId}' not found")
             val errData = buildJsonObject {
@@ -169,7 +206,11 @@ fun Route.wave2Routes(
             val correlationId = call.parameters["correlationId"]
                 ?: throw IllegalArgumentException("Missing correlationId")
             val principal = call.attributes.getOrNull(AuthPrincipalKey)
-            val tenantId = principal?.tenantId ?: call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() } ?: "default"
+            val headerTenant = call.request.header("X-Tenant-Id")?.takeIf { it.isNotBlank() }
+            if (principal != null && headerTenant != null && headerTenant != principal.tenantId) {
+                throw SecurityException("Tenant mismatch")
+            }
+            val tenantId = principal?.tenantId ?: headerTenant ?: "default"
             val signals = signalRepository.listSignals(tenantId, correlationId).map {
                 mapOf(
                     "id" to it.id.toString(),
