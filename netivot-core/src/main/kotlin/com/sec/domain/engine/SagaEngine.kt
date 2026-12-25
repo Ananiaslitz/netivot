@@ -59,6 +59,8 @@ class SagaEngine(
         definition: WorkflowDefinition
     ): Execution {
         var current = initialExecution
+        org.slf4j.MDC.put("executionId", current.id.toString())
+        try {
 
         while (!current.status.isTerminal() && current.status != ExecutionStatus.WAITING_ASYNC) {
             val node = definition.states[current.currentState]
@@ -306,6 +308,9 @@ class SagaEngine(
         }
 
         return current
+        } finally {
+            org.slf4j.MDC.remove("executionId")
+        }
     }
 
     suspend fun resume(

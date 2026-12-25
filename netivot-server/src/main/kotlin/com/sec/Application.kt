@@ -148,6 +148,38 @@ fun Application.secModule(
         registry = prometheusRegistry
     }
     configureGlobalErrorHandling()
+    intercept(io.ktor.server.application.ApplicationCallPipeline.Monitoring) {
+        val propagator = GlobalOpenTelemetry.getPropagators().textMapPropagator
+        val extracted = propagator.extract(
+            io.opentelemetry.context.Context.root(),
+            call.request,
+            object : io.opentelemetry.context.propagation.TextMapGetter<io.ktor.server.request.ApplicationRequest> {
+                override fun keys(carrier: io.ktor.server.request.ApplicationRequest): Iterable<String> = carrier.headers.names()
+                override fun get(carrier: io.ktor.server.request.ApplicationRequest?, key: String): String? = carrier?.headers?.get(key)
+            }
+        )
+        val tracer = GlobalOpenTelemetry.getTracer("netivot-http")
+        val span = tracer.spanBuilder("${call.request.local.method.value} ${call.request.path()}")
+            .setParent(extracted)
+            .setSpanKind(io.opentelemetry.api.trace.SpanKind.SERVER)
+            .startSpan()
+        val otelScope = span.makeCurrent()
+        val traceId = span.spanContext.traceId
+        if (span.spanContext.isValid) {
+            org.slf4j.MDC.put("traceId", traceId)
+        }
+        try {
+            proceed()
+        } catch (t: Throwable) {
+            span.recordException(t)
+            span.setStatus(io.opentelemetry.api.trace.StatusCode.ERROR, t.message ?: "HTTP error")
+            throw t
+        } finally {
+            otelScope.close()
+            span.end()
+            org.slf4j.MDC.remove("traceId")
+        }
+    }
     configureJwtAuth(settings.authConfig)
 
     val dataSource = customDataSource ?: FlywayConfig.createDataSource(settings.dbConfig, prometheusRegistry)
@@ -208,6 +240,8 @@ fun Application.secModule(
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
     val featureFlagUseCase = FeatureFlagUseCase(featureFlagRepository, featureFlagRepository, definitionRepository, conditionEvaluator)
+    val openFeatureProvider = com.sec.infrastructure.flags.NetivotOpenFeatureProvider(featureFlagUseCase)
+    runCatching { dev.openfeature.sdk.OpenFeatureAPI.getInstance().setProvider(openFeatureProvider) }
     val startSemaphore = Semaphore(settings.maxConcurrentExecutions)
     val resumeSemaphore = Semaphore(settings.maxConcurrentExecutions)
     val startWorkflowUseCase = StartWorkflowUseCase(definitionRepository, executionRepository, sagaEngine, startSemaphore, sagaMetrics, tenantUseCase, featureFlagUseCase)
@@ -261,6 +295,7 @@ fun Application.secModule(
             }
         }
         if (outboxDispatcher is AutoCloseable) runCatching { outboxDispatcher.close() }
+        runCatching { openFeatureProvider.close() }
         runCatching { sharedHttpClient.close() }
         runCatching { otelSdk?.shutdown() }
         if (customDataSource == null && dataSource is AutoCloseable) runCatching { dataSource.close() }

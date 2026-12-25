@@ -51,7 +51,8 @@ class NetivotOpenFeatureProvider(
         payload: JsonObject
     ): Map<String, com.sec.domain.model.FlagEvaluationResult> {
         val now = System.currentTimeMillis()
-        val cacheKey = "$tenantId:$corrId:${payload.hashCode()}"
+        val payloadDigest = sha256Short(payload.toString())
+        val cacheKey = "$tenantId:$corrId:$payloadDigest"
         val existing = cache[cacheKey]
         if (existing != null) {
             if (now >= existing.expiresAtMs && inFlightRefreshes.add(cacheKey)) {
@@ -83,6 +84,12 @@ class NetivotOpenFeatureProvider(
 
     companion object {
         private const val MAX_CACHE_ENTRIES = 2048
+
+        private fun sha256Short(input: String): String {
+            val bytes = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(input.toByteArray(Charsets.UTF_8))
+            return bytes.take(16).joinToString("") { "%02x".format(it) }
+        }
     }
 
     override fun getMetadata(): Metadata = Metadata { "Netivot Deterministic Feature Flag Provider" }

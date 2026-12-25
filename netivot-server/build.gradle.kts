@@ -34,6 +34,8 @@ dependencies {
     implementation(project(":netivot-core"))
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:$coroutinesVersion")
+    implementation("net.logstash.logback:logstash-logback-encoder:8.0")
 
     // Ktor Server (Netty)
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
