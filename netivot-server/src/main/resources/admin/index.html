@@ -1489,8 +1489,8 @@ states:
         if (res.valid) {
           banner.className = 'rounded-lg px-4 py-2.5 text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300';
           banner.textContent = `Valid workflow: ${res.name} v${res.version}`;
-          if (window.mermaid && res.mermaid) {
-            const { svg } = await window.mermaid.render('studio-svg-' + Date.now(), res.mermaid);
+          if (window.__mermaid && res.mermaid) {
+            const { svg } = await window.__mermaid.render('studio-svg-' + Date.now(), res.mermaid);
             out.innerHTML = svg;
           } else {
             out.textContent = res.mermaid || '';
@@ -1735,7 +1735,11 @@ states:
       document.getElementById('dpanel-timeline').innerHTML = '<div class="h-24 rounded-xl skeleton"></div>';
 
       try {
-        const details = await apiFetch('/v1/executions/' + encodeURIComponent(executionId));
+        const matched = (currentExecutions || []).find(e => (e.execution_id || e.executionId) === executionId);
+        const rowTenant = matched ? (matched.tenant_id || matched.tenantId) : document.getElementById('filterTenant').value.trim();
+        const details = await apiFetch('/v1/executions/' + encodeURIComponent(executionId), {
+          headers: rowTenant ? { 'X-Tenant-Id': rowTenant } : {}
+        });
         const ex = details.execution;
         const events = details.events || [];
         const exId = ex.execution_id || ex.executionId;
@@ -2241,6 +2245,8 @@ states:
           apiFetch('/v1/admin/rollouts')
         ]);
         const fb = document.getElementById('flagsBody');
+        window.__flagsByKey = {};
+        (flags || []).forEach(f => { window.__flagsByKey[f.key + '::' + f.tenant_id] = f; });
         fb.innerHTML = (!flags || flags.length === 0)
           ? '<tr><td colspan="6" class="py-8 text-center text-slate-500">No feature flags configured.</td></tr>'
           : flags.map(f => `
@@ -2257,8 +2263,8 @@ states:
               <td class="py-3 px-4 text-slate-400">${escapeHtml(f.description || '—')}</td>
               <td class="py-3 px-4 text-right space-x-1.5">
                 <button onclick="openEvaluateFlagModal('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300">Evaluate</button>
-                <button onclick='openEditFlagModal(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
-                <button onclick='toggleFlagEnabled(${JSON.stringify(f)})' class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
+                <button onclick="openEditFlagByKey('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
+                <button onclick="toggleFlagByKey('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
                 <button onclick="deleteFlag('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
               </td>
             </tr>
@@ -2368,6 +2374,16 @@ states:
         `;
         box.classList.remove('hidden');
       } catch (err) { showToast('Evaluate failed: ' + err.message, 'error'); }
+    }
+
+    function openEditFlagByKey(key, tenantId) {
+      const flag = window.__flagsByKey && window.__flagsByKey[key + '::' + tenantId];
+      if (flag) openEditFlagModal(flag);
+    }
+
+    function toggleFlagByKey(key, tenantId) {
+      const flag = window.__flagsByKey && window.__flagsByKey[key + '::' + tenantId];
+      if (flag) toggleFlagEnabled(flag);
     }
 
     function openEditFlagModal(flag) {

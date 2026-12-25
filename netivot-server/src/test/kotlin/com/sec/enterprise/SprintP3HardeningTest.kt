@@ -190,6 +190,31 @@ class SprintP3HardeningTest {
             channel.shutdownNow()
             server.stop()
         }
+
+        // Backpressure check: maxConcurrentRpcs = 0 -> immediate RESOURCE_EXHAUSTED
+        val saturatedService = NetivotGrpcService(startUc, resumeUc, execRepo, json, maxConcurrentRpcs = 0)
+        val saturatedServer = NetivotGrpcServer(0, saturatedService, authConfig)
+        val satPort = saturatedServer.start()
+        val satChannel = ManagedChannelBuilder.forAddress("127.0.0.1", satPort).usePlaintext().build()
+        try {
+            val tokenA = JwtVerifier.signForTest("user-a", "tenant-a", setOf(SecRole.SEC_VIEWER), secret)
+            val headersA = Metadata().apply {
+                put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer $tokenA")
+            }
+            val authedSatChannel = ClientInterceptors.intercept(satChannel, MetadataUtils.newAttachHeadersInterceptor(headersA))
+            val satErr = assertFailsWith<StatusRuntimeException> {
+                ClientCalls.blockingUnaryCall(
+                    authedSatChannel,
+                    NetivotGrpcService.GET_METHOD,
+                    io.grpc.CallOptions.DEFAULT,
+                    json.encodeToString(GrpcGetExecutionRequest.serializer(), GrpcGetExecutionRequest(execId.toString()))
+                )
+            }
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED, satErr.status.code)
+        } finally {
+            satChannel.shutdownNow()
+            saturatedServer.stop()
+        }
     }
 
     @Test
