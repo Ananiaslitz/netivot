@@ -160,6 +160,7 @@ fun Application.secModule(
     val featureFlagRepository = PostgresFeatureFlagRepository(dataSource, appJson)
     val taskQueueRepository = com.sec.infrastructure.persistence.PostgresTaskQueueRepository(dataSource, appJson, settings.dataProtector)
     val signalRepository = com.sec.infrastructure.persistence.PostgresSignalRepository(dataSource, appJson, settings.dataProtector)
+    val humanTaskRepository = com.sec.infrastructure.persistence.PostgresHumanTaskRepository(dataSource, appJson)
     val auditLogRepository = com.sec.infrastructure.persistence.PostgresAuditLogRepository(dataSource, appJson)
     runBlocking { runCatching { auditLogRepository.ensureNextMonthlyPartition() } }
     val tenantRateLimiter = com.sec.infrastructure.security.TenantRateLimiter(meterRegistry = prometheusRegistry)
@@ -200,7 +201,8 @@ fun Application.secModule(
         compensationEngine,
         sagaMetrics,
         taskQueueRepository = taskQueueRepository,
-        definitionRepository = definitionRepository
+        definitionRepository = definitionRepository,
+        humanTaskRepository = humanTaskRepository
     )
 
     val tenantUseCase = TenantUseCase(tenantRepository, settings.tenancyMode)
@@ -307,6 +309,7 @@ fun Application.secModule(
         executionQueryRoutes(executionRepository)
         adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository, policyEvaluator)
         wave2Routes(taskQueueRepository, signalRepository, resumeAsyncWorkflowUseCase, executionRepository, adminOperationsUseCase, auditLogRepository, appJson)
+        wave3Routes(humanTaskRepository, resumeAsyncWorkflowUseCase, executionRepository, yamlLoader, appJson)
         tenantRoutes(tenantUseCase)
         featureFlagRoutes(featureFlagUseCase)
     }
