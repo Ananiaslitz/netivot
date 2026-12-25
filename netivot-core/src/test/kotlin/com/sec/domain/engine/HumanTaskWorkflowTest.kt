@@ -22,7 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class Wave3CamundaParityTest {
+class HumanTaskWorkflowTest {
 
     private class InMemoryExecRepo : ExecutionRepository {
         val store = linkedMapOf<UUID, Execution>()

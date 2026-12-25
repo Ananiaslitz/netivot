@@ -64,7 +64,7 @@ data class ValidateYamlResponse(
     val error: String? = null
 )
 
-fun Route.wave3Routes(
+fun Route.humanTaskAndStudioRoutes(
     humanTaskRepository: HumanTaskRepository,
     resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,
     executionRepository: ExecutionRepository,

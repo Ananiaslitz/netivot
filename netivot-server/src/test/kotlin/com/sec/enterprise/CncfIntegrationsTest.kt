@@ -62,7 +62,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-class Wave2CncfFeaturesTest {
+class CncfIntegrationsTest {
 
     @Test
     fun `GitOpsWorkflowWatcher loads valid YAML and safely ignores broken YAML`(@TempDir tempDir: Path) = runBlocking {

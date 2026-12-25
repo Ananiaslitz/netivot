@@ -56,7 +56,7 @@ data class ResetExecutionHttpRequest(
     @SerialName("target_sequence") val targetSequence: Int
 )
 
-fun Route.wave2Routes(
+fun Route.taskAndSignalRoutes(
     taskQueueRepository: TaskQueueRepository,
     signalRepository: SignalRepository,
     resumeAsyncWorkflowUseCase: ResumeAsyncWorkflowUseCase,

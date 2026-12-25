@@ -56,7 +56,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class SprintP3HardeningTest {
+class GrpcOpenFeatureRetentionTest {
 
     @Test
     fun `NetivotOpenFeatureProvider includes payload in cache key and maps PERCENTAGE_MATCH to SPLIT`() {

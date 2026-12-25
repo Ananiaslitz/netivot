@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class Wave2TemporalParityTest {
+class TaskQueueTimerMapChildTest {
 
     private class InMemoryExecRepo : ExecutionRepository {
         val store = linkedMapOf<UUID, Execution>()

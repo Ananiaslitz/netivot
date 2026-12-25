@@ -308,8 +308,8 @@ fun Application.secModule(
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson, tenantRateLimiter)
         executionQueryRoutes(executionRepository)
         adminRoutes(adminOperationsUseCase, definitionRepository, appJson, auditLogRepository, policyEvaluator)
-        wave2Routes(taskQueueRepository, signalRepository, resumeAsyncWorkflowUseCase, executionRepository, adminOperationsUseCase, auditLogRepository, appJson)
-        wave3Routes(humanTaskRepository, resumeAsyncWorkflowUseCase, executionRepository, yamlLoader, appJson)
+        taskAndSignalRoutes(taskQueueRepository, signalRepository, resumeAsyncWorkflowUseCase, executionRepository, adminOperationsUseCase, auditLogRepository, appJson)
+        humanTaskAndStudioRoutes(humanTaskRepository, resumeAsyncWorkflowUseCase, executionRepository, yamlLoader, appJson)
         tenantRoutes(tenantUseCase)
         featureFlagRoutes(featureFlagUseCase)
     }
