@@ -131,5 +131,13 @@ class HumanTaskWorkflowTest {
             buildJsonObject { put("approved", JsonPrimitive(true)) }
         )
         assertEquals(ExecutionStatus.COMPLETED, approved.status)
+
+        // SLA breach path: waiting -> handleTimeout -> ESCALATED (FAILED)
+        val execSla = exec.copy(id = UuidV7.generate(), idempotencyKey = "idem-sla", correlationId = "corr-sla")
+        execRepo.create(execSla, ExecutionEvent(UuidV7.generate(), execSla.id, 1, def.initialState, EventType.WORKFLOW_STARTED, JsonObject(emptyMap()), now))
+        val waitingSla = engine.runFromCurrentState(execSla, def)
+        val breached = engine.handleTimeout(waitingSla, def)
+        assertEquals(ExecutionStatus.FAILED, breached.status)
+        assertEquals("ESCALATED", breached.currentState)
     }
 }

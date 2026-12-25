@@ -234,4 +234,46 @@ class TaskQueueTimerMapChildTest {
         assertEquals(2, mapResults.size)
         assertTrue(execRepo.store.values.any { it.parentExecutionId == exec.id })
     }
+
+    @Test
+    fun `SagaEngine parks parent in WAITING_ASYNC when child workflow enters WAITING_ASYNC`() = runBlocking {
+        val execRepo = InMemoryExecRepo()
+        val asyncChildDef = WorkflowDefinition(
+            name = "async-child",
+            version = "1.0.0",
+            initialState = "WAIT_STEP",
+            states = mapOf(
+                "WAIT_STEP" to StateNode("WAIT_STEP", StateType.TIMER, durationMs = 5_000L, transitions = listOf(Transition(null, "END"))),
+                "END" to StateNode("END", StateType.END, terminalStatus = ExecutionStatus.COMPLETED)
+            ),
+            checksumSha256 = "ac",
+            rawYaml = ""
+        )
+        val parentDef = WorkflowDefinition(
+            name = "parent-wf",
+            version = "1.0.0",
+            initialState = "CALL_CHILD",
+            states = mapOf(
+                "CALL_CHILD" to StateNode("CALL_CHILD", StateType.CHILD_WORKFLOW, childWorkflow = "async-child", transitions = listOf(Transition(null, "DONE"))),
+                "DONE" to StateNode("DONE", StateType.END, terminalStatus = ExecutionStatus.COMPLETED)
+            ),
+            checksumSha256 = "pw",
+            rawYaml = ""
+        )
+        val defRepo = object : DefinitionRepository {
+            override suspend fun upsertAndVerify(definition: WorkflowDefinition) {}
+            override suspend fun findLatest(name: String) = if (name == "async-child") asyncChildDef else parentDef
+            override suspend fun findByNameAndVersion(name: String, version: String) = findLatest(name)
+            override suspend fun findAllLatest() = listOf(parentDef, asyncChildDef)
+        }
+        val dispatcher = ActionDispatcherPort { _, _, _, _, _, _ -> ActionResult.Success(200, JsonObject(emptyMap())) }
+        val engine = SagaEngine(execRepo, dispatcher, ConditionEvaluator(), CompensationEngine(execRepo, dispatcher), definitionRepository = defRepo)
+        val now = Instant.now()
+        val exec = Execution(UuidV7.generate(), "parent-wf", "1.0.0", "idem-p", "corr-p", "CALL_CHILD", ExecutionStatus.RUNNING, JsonObject(emptyMap()), createdAt = now, updatedAt = now)
+        execRepo.create(exec, ExecutionEvent(UuidV7.generate(), exec.id, 1, "CALL_CHILD", EventType.WORKFLOW_STARTED, JsonObject(emptyMap()), now))
+
+        val parked = engine.runFromCurrentState(exec, parentDef)
+        assertEquals(ExecutionStatus.WAITING_ASYNC, parked.status)
+        assertEquals("CALL_CHILD", parked.currentState)
+    }
 }
