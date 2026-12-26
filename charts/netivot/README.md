@@ -14,10 +14,10 @@ Official Kubernetes Helm chart for **Netivot**, a PostgreSQL-native declarative 
 ### Install in 3 Commands
 
 ```bash
-# 1. Create the database credentials secret
+# 1. Create the database credentials secret (keys must be 'username' and 'password')
 kubectl create secret generic netivot-db-secret \
-  --from-literal=DB_USER=netivot \
-  --from-literal=DB_PASSWORD=change-me-in-production
+  --from-literal=username=netivot \
+  --from-literal=password=change-me-in-production
 
 # 2. Install Netivot pointing to your PostgreSQL service
 helm upgrade --install netivot ./charts/netivot \
