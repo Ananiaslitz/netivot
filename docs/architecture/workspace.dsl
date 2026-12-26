@@ -333,7 +333,7 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
                 color #e2e8f0
             }
             element "Optional" {
-                strokeDash 5
+                border dashed
             }
             element "Server" {
                 shape RoundedBox
