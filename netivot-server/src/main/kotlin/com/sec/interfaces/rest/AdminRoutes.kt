@@ -253,6 +253,21 @@ fun Route.adminRoutes(
 
         call.respondText(html, ContentType.Text.Html)
     }
+
+    get("/admin/assets/{file}") {
+        val file = call.parameters["file"] ?: return@get call.respond(HttpStatusCode.NotFound)
+        val (resourcePath, contentType) = when (file) {
+            "tailwind.min.css" -> "admin/assets/tailwind.min.css" to ContentType.Text.CSS
+            "mermaid.min.js" -> "admin/assets/mermaid.min.js" to ContentType.Application.JavaScript
+            else -> return@get call.respond(HttpStatusCode.NotFound)
+        }
+        val content = Thread.currentThread().contextClassLoader
+            .getResourceAsStream(resourcePath)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+            ?: return@get call.respond(HttpStatusCode.NotFound)
+        call.respondText(content, contentType)
+    }
 }
 
 private fun parseUuid(raw: String?): UUID {
