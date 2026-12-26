@@ -320,6 +320,7 @@ fun Application.configureJwtAuth(authConfig: AuthConfig) {
         }
 
         val allowed = when {
+            path == "/v1/auth/me" -> true
             path.startsWith("/v1/admin") -> SecRole.SEC_ADMIN in principal.roles
             call.request.local.method.value == "POST" ->
                 SecRole.SEC_EXECUTOR in principal.roles || SecRole.SEC_ADMIN in principal.roles

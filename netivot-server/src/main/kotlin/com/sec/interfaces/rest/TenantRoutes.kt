@@ -3,6 +3,7 @@ package com.sec.interfaces.rest
 import com.sec.application.usecase.TenantUseCase
 import com.sec.domain.model.Tenant
 import com.sec.domain.model.TenantStatus
+import com.sec.infrastructure.security.AuthPrincipalKey
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -49,11 +50,20 @@ fun Tenant.toResponse(): TenantResponse = TenantResponse(
 fun Route.tenantRoutes(tenantUseCase: TenantUseCase) {
     route("/v1/admin/tenants") {
         get {
-            val list = tenantUseCase.listTenants().map { it.toResponse() }
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            val list = if (principal != null && principal.tenantId != "default") {
+                listOf(tenantUseCase.getTenant(principal.tenantId).toResponse())
+            } else {
+                tenantUseCase.listTenants().map { it.toResponse() }
+            }
             call.respond(HttpStatusCode.OK, list)
         }
 
         post {
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            if (principal != null && principal.tenantId != "default") {
+                throw SecurityException("Only platform admin ('default') can register new tenants")
+            }
             val req = call.receive<CreateTenantRequest>()
             val created = tenantUseCase.createTenant(req.id, req.name, req.metadata)
             call.respond(HttpStatusCode.Created, created.toResponse())
@@ -62,6 +72,10 @@ fun Route.tenantRoutes(tenantUseCase: TenantUseCase) {
         get("/{tenantId}") {
             val tenantId = call.parameters["tenantId"]
                 ?: throw IllegalArgumentException("Missing tenantId path parameter")
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            if (principal != null && principal.tenantId != "default" && tenantId != principal.tenantId) {
+                throw SecurityException("Cross-tenant access denied for tenant '$tenantId'")
+            }
             val tenant = tenantUseCase.getTenant(tenantId)
             call.respond(HttpStatusCode.OK, tenant.toResponse())
         }
@@ -69,6 +83,10 @@ fun Route.tenantRoutes(tenantUseCase: TenantUseCase) {
         patch("/{tenantId}/status") {
             val tenantId = call.parameters["tenantId"]
                 ?: throw IllegalArgumentException("Missing tenantId path parameter")
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            if (principal != null && principal.tenantId != "default" && tenantId != principal.tenantId) {
+                throw SecurityException("Cross-tenant mutation denied for tenant '$tenantId'")
+            }
             val req = call.receive<UpdateTenantStatusRequest>()
             val status = runCatching { TenantStatus.valueOf(req.status.uppercase()) }.getOrElse {
                 throw IllegalArgumentException("Invalid tenant status '${req.status}'. Allowed: ACTIVE, SUSPENDED")

@@ -184,6 +184,10 @@ fun Route.adminRoutes(
         }
 
         get("/outbox/dlq") {
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            if (principal != null && principal.tenantId != "default") {
+                throw SecurityException("Global outbox DLQ inspection requires platform admin ('default')")
+            }
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
             val items = adminOperationsUseCase.listDeadLetteredOutbox(limit).map {
                 OutboxMessageResponse(
@@ -199,10 +203,13 @@ fun Route.adminRoutes(
         }
 
         post("/outbox/dlq/replay") {
+            val principal = call.attributes.getOrNull(AuthPrincipalKey)
+            if (principal != null && principal.tenantId != "default") {
+                throw SecurityException("Global outbox DLQ replay requires platform admin ('default')")
+            }
             val idParam = call.request.queryParameters["id"]?.takeIf { it.isNotBlank() }?.let { parseUuid(it) }
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
             val count = adminOperationsUseCase.replayDeadLetteredOutbox(idParam, limit)
-            val principal = call.attributes.getOrNull(AuthPrincipalKey)
             auditLogRepository?.record(
                 AuditEntry(
                     tenantId = principal?.tenantId ?: "default",
@@ -266,6 +273,7 @@ fun Route.adminRoutes(
             ?.bufferedReader(Charsets.UTF_8)
             ?.use { it.readText() }
             ?: return@get call.respond(HttpStatusCode.NotFound)
+        call.response.headers.append(io.ktor.http.HttpHeaders.CacheControl, "public, max-age=3600")
         call.respondText(content, contentType)
     }
 }
