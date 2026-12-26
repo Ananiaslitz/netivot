@@ -33,3 +33,8 @@ bin/
 *.war
 *.ear
 hs_err_pid*
+
+# Docusaurus
+website/node_modules/
+website/build/
+website/.docusaurus/
