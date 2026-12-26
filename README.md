@@ -1,65 +1,83 @@
-# Netivot (Saga Execution Coordinator)
+# Netivot — PostgreSQL-Native Declarative Saga Engine
 
-A high-concurrency, CNCF-aligned **Saga Execution Coordinator (SEC)** built with **Kotlin 2.1+**, **Ktor 3.x**, **PostgreSQL 16**, and **CEL (Common Expression Language)**, following Clean Architecture and Domain-Driven Design (DDD).
+A lightweight, CNCF-aligned **Saga Execution Coordinator (SEC)** built with **Kotlin 2.1+**, **Ktor 3.x**, **PostgreSQL 16**, and **CEL (Common Expression Language)**, following Clean Architecture and formal TLA+ verification.
 
-## Tech Stack
+> **Why Netivot?** Run durable workflows with **guaranteed LIFO compensation** using **only 1 JAR + PostgreSQL 16**—no external workflow cluster, Cassandra, or Elasticsearch required.
 
-- **Language / Runtime**: Kotlin 2.1.x (JVM 21)
-- **Web & HTTP Client**: Ktor 3.x (Netty server engine, CIO client engine)
-- **Serialization**: `kotlinx.serialization` (JSON) + `charleskorn/kaml` (YAML without reflection)
-- **Expression Engine**: `dev.cel:cel` (Common Expression Language with lazy Map adapter)
-- **Database**: PostgreSQL 16 + HikariCP + Flyway (`V1`–`V11`) + JDBC (`JSONB` + `FOR UPDATE SKIP LOCKED`)
-- **Observability**: Micrometer + Prometheus (`/metrics`), Grafana auto-provisioned dashboards, OpenTelemetry OTLP + W3C `traceparent`, CloudEvents 1.0 Outbox
-- **Security & Control Plane**: Multi-tenancy Registry (`X-Tenant-Id`, `STRICT`/`AUTO_PROVISION`), Deterministic Feature Flags 2.0 (A/B/n + CEL rules) & Canary Rollouts, JWT `HS256` & OIDC `RS256` JWKS + RBAC, LGPD field masking & AES-256-GCM Key Ring rotation
-- **License**: [Apache License 2.0](./LICENSE)
+---
 
-## Multi-Module Architecture
+## Netivot vs. Temporal vs. Camunda 8
 
-```text
-netivot/
-├── netivot-contracts/   # Shared DTOs, ExecutionStatus, EventType
-├── netivot-sdk/         # Lightweight Kotlin Client SDK (NetivotClient)
-├── netivot-core/        # Pure Domain (SagaEngine, CompensationEngine, GraphValidator, CEL, UuidV7) & Use Cases
-├── netivot-cli/         # Offline CLI (validate, mermaid, eval-cel)
-├── netivot-server/      # Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & CNCF Admin UI
-├── sdks/                 # Official Polyglot SDKs (Java 21, Go, TypeScript, PHP 8.2+)
-├── charts/netivot/      # Official Kubernetes Helm Chart (HPA, PDB, ServiceAccount, ServiceMonitor)
-├── observability/        # Prometheus config, Alert rules, and auto-provisioned Grafana dashboard
-├── scripts/              # End-to-end live verification harness (verify-all-endpoints.ps1)
-└── docs/formal/          # TLA+ formal specification (SagaCoordinator.tla)
-```
+| Dimension | **Netivot** | **Temporal** | **Camunda 8 (Zeebe)** |
+|---|---|---|---|
+| **Authoring Model** | Declarative **YAML + CEL** state machines | *Code-first* durable execution SDKs | **BPMN 2.0** visual/XML models |
+| **Minimum Infra** | **1 JVM service + PostgreSQL 16** | Temporal Cluster + DB + Elasticsearch | Zeebe Brokers + Operate + Tasklist + Elastic |
+| **Compensation** | Native per-step `compensation:` (LIFO rollback) | Manual saga pattern in workflow code | BPMN compensation boundary events |
+| **Best Fit** | Regulated/financial sagas needing zero-new-infra & fast onboarding | Long-running code workflows at massive scale | Enterprise BPMN process automation |
 
-## Quick Start (Docker Compose)
+---
 
+## 5-Minute Quickstart (Clone to Running Saga)
+
+### 1. Start the Stack
 ```bash
 docker compose up -d --build
 ```
+Wait for `/health/ready`:
+```bash
+curl -sf http://localhost:8080/health/ready
+```
 
+### 2. Trigger & Resume a Saga
+```bash
+# Start pix-cashout (executes VALIDATE_ACCOUNT -> HOLD_FUNDS -> pauses at DISPATCH_SPI with 202 Accepted)
+curl -s -X POST http://localhost:8080/v1/workflows/pix-cashout/executions \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-demo-001" \
+  -H "X-Correlation-Id: corr-demo-001" \
+  -d '{"amount": 250.0, "pix_key": "user@example.com"}'
+
+# Resume async callback (completes SETTLE_LEDGER -> COMPLETED_END)
+curl -s -X POST http://localhost:8080/v1/workflows/resume/corr-demo-001 \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: idem-resume-001" \
+  -d '{"event": "SPI_CONFIRMED", "data": {"end_to_end_id": "E2E-001"}}'
+```
+
+### 3. Inspect in the CNCF Admin Console & Grafana
+- **Admin Console (Air-Gap Safe, Live DAG, Timeline, Signals, Time-Travel Reset):** http://localhost:8080/admin
 - **Swagger UI (OpenAPI 3.1):** http://localhost:8080/docs
-- **Admin Console (Mermaid DAG & Event Trail):** http://localhost:8080/admin
 - **Grafana Dashboard:** http://localhost:3000/d/netivot-overview/netivot-saga-execution-coordinator
 - **Prometheus UI:** http://localhost:9090
 
-## Kotlin Client SDK (`netivot-sdk`)
+---
 
-```kotlin
-val client = NetivotClient(
-    baseUrl = "http://localhost:8080",
-    tenantId = "bank-a",
-    bearerToken = jwtToken
-)
+## Architecture & Module Maturity
 
-val started = client.startExecution(
-    workflowName = "pix-cashout",
-    payload = buildJsonObject { put("amount", JsonPrimitive(250.0)) }
-)
+```text
+netivot/
+├── netivot-contracts/   # [GA] Shared DTOs, ExecutionStatus, EventType
+├── netivot-core/        # [GA] Pure Domain (SagaEngine, CompensationEngine, GraphValidator, CEL, UuidV7)
+├── netivot-server/      # [GA] Ktor Netty Server, Postgres/Flyway, Workers, Security, REST & Admin UI
+├── netivot-cli/         # [GA] Offline CLI (validate, mermaid, eval-cel)
+├── netivot-sdk/         # [GA] Lightweight Kotlin Client SDK (NetivotClient)
+├── charts/netivot/      # [GA] Kubernetes Helm Chart (see charts/netivot/README.md)
+├── benchmarks/          # [GA] Reproducible k6 load test & PG sizing (see docs/benchmarks.md)
+├── docs/formal/         # [GA] TLA+ formal specification (SagaCoordinator.tla)
+├── observability/       # [GA] Prometheus config, Alert rules, and Grafana dashboard
+└── sdks/                # [Experimental] Polyglot SDKs (Java 21, Go, TypeScript, PHP 8.2+)
 ```
+
+*(Note: Core Saga orchestration, LIFO compensation, HTTP/Kafka ingress+outbox, and observability are GA; polyglot `sdks/`, Workflow Studio, and Feature Flags 2.0 are optional/experimental control-plane extensions.)*
+
+---
 
 ## Key Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | `localhost:5432/netivot` | PostgreSQL 16 JDBC connection |
+| `DB_POOL_SIZE` | `16` | HikariCP max pool size (see [docs/benchmarks.md](./docs/benchmarks.md)) |
 | `AUTH_ENABLED` | `false` | Enables JWT authentication & RBAC (`SEC_VIEWER`, `SEC_EXECUTOR`, `SEC_ADMIN`) |
 | `TENANCY_MODE` | `STRICT` | `STRICT` (requires registered `ACTIVE` tenant) or `AUTO_PROVISION` |
 | `OIDC_JWKS_URL` / `JWT_ISSUER` / `JWT_AUDIENCE` | — | Enables `RS256` OIDC verification via JWKS |
@@ -70,15 +88,14 @@ val started = client.startExecution(
 | `START_OUTBOX_WORKER` / `OUTBOX_WEBHOOK_URL` | `false` / — | Enables CloudEvents 1.0 webhook publisher |
 | `START_RETENTION_WORKER` / `RETENTION_DAYS` | `false` / `90` | Enables terminal execution cleanup |
 
-## Key Ring Rotation Runbook (Zero-Downtime)
+---
 
-1. Generate a new 256-bit Base64 key (`v2`) while keeping `v1` in `ENCRYPTION_KEYS`:
-   `ENCRYPTION_KEYS="v1:<old_b64>,v2:<new_b64>"` and `ENCRYPTION_ACTIVE_KEY_ID="v2"`.
-2. Deploy rolling update: new writes use `v2:...`, while existing `v1:...` rows continue decrypting seamlessly.
-3. Only remove `v1` after all `v1` executions reach terminal status and pass retention.
+## Load Benchmarks, Helm & Security
 
-## Running Tests & Offline CLI
-
+- **Load Benchmark & PostgreSQL Sizing Guide:** [docs/benchmarks.md](./docs/benchmarks.md)
+- **Kubernetes Helm Chart:** [charts/netivot/README.md](./charts/netivot/README.md)
+- **Zero-Downtime Key Ring Rotation:** Set `ENCRYPTION_KEYS="v1:<old_b64>,v2:<new_b64>"` and `ENCRYPTION_ACTIVE_KEY_ID="v2"`, roll out, and only retire `v1` after all `v1` executions pass retention.
+- **Offline CLI & Full Test Suite:**
 ```bash
 docker run --rm -v "${PWD}:/workspace" -w /workspace \
   -v /var/run/docker.sock:/var/run/docker.sock \
@@ -88,6 +105,6 @@ docker run --rm -v "${PWD}:/workspace" -w /workspace \
   gradle:8.14-jdk21 gradle validateWorkflows test --no-daemon --project-cache-dir /tmp/gradle-project-cache
 ```
 
-## Contributing & Security
+## Contributing & License
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), and [SECURITY.md](./SECURITY.md).
+Licensed under [Apache License 2.0](./LICENSE). See [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), and [SECURITY.md](./SECURITY.md).
