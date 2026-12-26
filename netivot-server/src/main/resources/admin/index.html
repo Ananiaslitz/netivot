@@ -2339,18 +2339,18 @@ states:
       const st = ex.status;
       const btns = [];
       if (st === 'WAITING_ASYNC') {
-        if (isExecutor()) btns.push(`<button onclick="event.stopPropagation(); openResumeModal('${corr}')" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Resume</button>`);
-        if (isAdmin()) btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+        if (isExecutor()) btns.push(`<button type="button" data-resume-corr="${corr}" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Resume</button>`);
+        if (isAdmin()) btns.push(`<button type="button" data-comp-exec="${id}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
       } else if (st === 'RUNNING') {
-        if (isAdmin()) btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+        if (isAdmin()) btns.push(`<button type="button" data-comp-exec="${id}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
       } else if (st === 'FAILED' || st === 'COMPENSATION_FAILED') {
         if (isAdmin()) {
-          btns.push(`<button onclick="event.stopPropagation(); openRetryModal('${id}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-medium">Retry</button>`);
-          btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+          btns.push(`<button type="button" data-retry-exec="${id}" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-medium">Retry</button>`);
+          btns.push(`<button type="button" data-comp-exec="${id}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
         }
       }
       if (btns.length === 0) {
-        btns.push(`<button onclick="event.stopPropagation(); openExecution('${id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium">Inspect</button>`);
+        btns.push(`<button type="button" data-open-exec="${id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium">Inspect</button>`);
       }
       return `<div class="inline-flex items-center gap-1.5">${btns.join('')}</div>`;
     }
@@ -3044,19 +3044,28 @@ states:
     async function loadAuthIdentity() {
       try {
         const res = await fetch('/v1/auth/me', { headers: authHeaders() });
-        if (res.status === 401) {
-          currentIdentity = { auth_enabled: true, authenticated: false, subject: 'Unauthenticated', tenant_id: '', roles: [] };
+        if (res.status === 401 || res.status === 403) {
+          currentIdentity = {
+            auth_enabled: true,
+            authenticated: res.status === 403,
+            subject: res.status === 403 ? 'No SEC_* Role' : 'Unauthenticated',
+            tenant_id: '',
+            roles: []
+          };
           applyRbacUi();
-          openJwtModal();
-          return;
+          if (res.status === 401) openJwtModal();
+          else showToast('Authenticated token has no SEC_* roles assigned', 'error');
+          return false;
         }
         if (res.ok) {
           currentIdentity = await res.json();
           applyRbacUi();
+          return true;
         }
       } catch {
         applyRbacUi();
       }
+      return true;
     }
 
     function applyRbacUi() {
@@ -3136,16 +3145,26 @@ states:
       else localStorage.removeItem('netivot_jwt');
       updateJwtBadge();
       closeModal('jwtModal');
-      await loadAuthIdentity();
-      refreshAll(true);
+      const ok = await loadAuthIdentity();
+      const activeHash = window.location.hash.replace('#', '') || 'executions';
+      if (!canAccessView(activeHash)) switchView('executions');
+      if (ok) {
+        await Promise.all([loadWorkflowsList(), loadTenantsList()]);
+        refreshAll(true);
+      }
     }
     async function clearJwt() {
       localStorage.removeItem('netivot_jwt');
       document.getElementById('jwtInput').value = '';
       updateJwtBadge();
       closeModal('jwtModal');
-      await loadAuthIdentity();
-      refreshAll(true);
+      const ok = await loadAuthIdentity();
+      const activeHash = window.location.hash.replace('#', '') || 'executions';
+      if (!canAccessView(activeHash)) switchView('executions');
+      if (ok) {
+        await Promise.all([loadWorkflowsList(), loadTenantsList()]);
+        refreshAll(true);
+      }
     }
 
     // ---------- Auto-Refresh & Live Countdowns ----------
@@ -3204,6 +3223,7 @@ states:
           .join('') || '<option value="default">default</option>';
         simSel.innerHTML = activeOpts;
         modalSel.innerHTML = activeOpts;
+        applyRbacUi();
       } catch { }
     }
 
@@ -3221,7 +3241,7 @@ states:
           : '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">SUSPENDED</span>';
         const actionBtn = t.id === 'default'
           ? '<span class="text-slate-500 text-[11px]">Protected</span>'
-          : `<button onclick="toggleTenantStatus('${escapeHtml(t.id)}', '${escapeHtml(t.status)}')" class="px-2.5 py-1 rounded ${isActive ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'} font-medium">${isActive ? 'Suspend' : 'Activate'}</button>`;
+          : `<button type="button" data-toggle-tenant="${escapeHtml(t.id)}" data-tenant-status="${escapeHtml(t.status)}" class="px-2.5 py-1 rounded ${isActive ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'} font-medium">${isActive ? 'Suspend' : 'Activate'}</button>`;
         return `
           <tr class="hover:bg-slate-800/40 transition-colors">
             <td class="py-3 px-4 font-mono text-white font-medium">${escapeHtml(t.id)}</td>
@@ -3304,10 +3324,10 @@ states:
               </td>
               <td class="py-3 px-4 text-slate-400">${escapeHtml(f.description || '—')}</td>
               <td class="py-3 px-4 text-right space-x-1.5">
-                <button onclick="openEvaluateFlagModal('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300">Evaluate</button>
-                <button onclick="openEditFlagByKey('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
-                <button onclick="toggleFlagByKey('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
-                <button onclick="deleteFlag('${escapeHtml(f.key)}', '${escapeHtml(f.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+                <button type="button" data-eval-flag="${escapeHtml(f.key)}" data-flag-tenant="${escapeHtml(f.tenant_id)}" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300">Evaluate</button>
+                <button type="button" data-edit-flag="${escapeHtml(f.key)}" data-flag-tenant="${escapeHtml(f.tenant_id)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
+                <button type="button" data-toggle-flag="${escapeHtml(f.key)}" data-flag-tenant="${escapeHtml(f.tenant_id)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${f.enabled ? 'Disable' : 'Enable'}</button>
+                <button type="button" data-del-flag="${escapeHtml(f.key)}" data-flag-tenant="${escapeHtml(f.tenant_id)}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
               </td>
             </tr>
           `).join('');
@@ -3330,7 +3350,7 @@ states:
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${r.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}">${r.enabled ? 'ACTIVE' : 'PAUSED'}</span>
               </td>
               <td class="py-3 px-4 text-right">
-                <button onclick="deleteRollout('${escapeHtml(r.workflow_name)}', '${escapeHtml(r.tenant_id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+                <button type="button" data-del-rollout="${escapeHtml(r.workflow_name)}" data-rollout-tenant="${escapeHtml(r.tenant_id)}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
               </td>
             </tr>
           `).join('');
@@ -3537,6 +3557,24 @@ states:
       if (rejectBtn) { openCompleteHumanTaskModal(rejectBtn.getAttribute('data-reject-task'), false); return; }
       const resetBtn = e.target.closest('[data-reset-seq]');
       if (resetBtn) { openResetExecutionModal(resetBtn.getAttribute('data-reset-seq'), resetBtn.getAttribute('data-reset-state')); return; }
+      const resumeBtn = e.target.closest('[data-resume-corr]');
+      if (resumeBtn) { e.stopPropagation(); openResumeModal(resumeBtn.getAttribute('data-resume-corr')); return; }
+      const compBtn = e.target.closest('[data-comp-exec]');
+      if (compBtn) { e.stopPropagation(); openCompensateModal(compBtn.getAttribute('data-comp-exec')); return; }
+      const retryBtn = e.target.closest('[data-retry-exec]');
+      if (retryBtn) { e.stopPropagation(); openRetryModal(retryBtn.getAttribute('data-retry-exec')); return; }
+      const toggleTenBtn = e.target.closest('[data-toggle-tenant]');
+      if (toggleTenBtn) { toggleTenantStatus(toggleTenBtn.getAttribute('data-toggle-tenant'), toggleTenBtn.getAttribute('data-tenant-status')); return; }
+      const evalFlagBtn = e.target.closest('[data-eval-flag]');
+      if (evalFlagBtn) { openEvaluateFlagModal(evalFlagBtn.getAttribute('data-eval-flag'), evalFlagBtn.getAttribute('data-flag-tenant')); return; }
+      const editFlagBtn = e.target.closest('[data-edit-flag]');
+      if (editFlagBtn) { openEditFlagByKey(editFlagBtn.getAttribute('data-edit-flag'), editFlagBtn.getAttribute('data-flag-tenant')); return; }
+      const toggleFlagBtn = e.target.closest('[data-toggle-flag]');
+      if (toggleFlagBtn) { toggleFlagByKey(toggleFlagBtn.getAttribute('data-toggle-flag'), toggleFlagBtn.getAttribute('data-flag-tenant')); return; }
+      const delFlagBtn = e.target.closest('[data-del-flag]');
+      if (delFlagBtn) { deleteFlag(delFlagBtn.getAttribute('data-del-flag'), delFlagBtn.getAttribute('data-flag-tenant')); return; }
+      const delRolloutBtn = e.target.closest('[data-del-rollout]');
+      if (delRolloutBtn) { deleteRollout(delRolloutBtn.getAttribute('data-del-rollout'), delRolloutBtn.getAttribute('data-rollout-tenant')); return; }
     });
 
     document.addEventListener('keydown', (e) => {
@@ -3582,7 +3620,8 @@ states:
     document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8);
     updateJwtBadge();
     (async () => {
-      await loadAuthIdentity();
+      const authed = await loadAuthIdentity();
+      if (!authed) return;
       await Promise.all([loadWorkflowsList(), loadTenantsList()]);
       applyRbacUi();
       const initialHash = window.location.hash.replace('#', '');
