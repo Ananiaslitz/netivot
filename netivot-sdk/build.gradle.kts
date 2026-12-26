@@ -14,7 +14,7 @@ java {
     withJavadocJar()
 }
 
-val ktorVersion = "3.6.2"
+val ktorVersion = "3.6.3"
 
 dependencies {
     api(project(":netivot-contracts"))
