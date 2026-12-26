@@ -1,7 +1,5 @@
 workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Declarative Saga Execution Coordinator" {
 
-    !identifiers hierarchical
-
     model {
         properties {
             "structurizr.groupSeparator" "/"
