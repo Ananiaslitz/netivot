@@ -345,6 +345,46 @@ fun Application.secModule(
         get("/metrics") {
             call.respondText(prometheusRegistry.scrape())
         }
+        get("/v1/auth/me") {
+            val principal = call.attributes.getOrNull(com.sec.infrastructure.security.AuthPrincipalKey)
+            if (!settings.authConfig.enabled) {
+                call.respond(
+                    HttpStatusCode.OK,
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("auth_enabled", kotlinx.serialization.json.JsonPrimitive(false))
+                        put("authenticated", kotlinx.serialization.json.JsonPrimitive(false))
+                        put("subject", kotlinx.serialization.json.JsonPrimitive("anonymous"))
+                        put("tenant_id", kotlinx.serialization.json.JsonPrimitive("default"))
+                        put(
+                            "roles",
+                            kotlinx.serialization.json.JsonArray(
+                                listOf("SEC_ADMIN", "SEC_EXECUTOR", "SEC_VIEWER").map {
+                                    kotlinx.serialization.json.JsonPrimitive(it)
+                                }
+                            )
+                        )
+                    }
+                )
+            } else if (principal != null) {
+                call.respond(
+                    HttpStatusCode.OK,
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("auth_enabled", kotlinx.serialization.json.JsonPrimitive(true))
+                        put("authenticated", kotlinx.serialization.json.JsonPrimitive(true))
+                        put("subject", kotlinx.serialization.json.JsonPrimitive(principal.subject))
+                        put("tenant_id", kotlinx.serialization.json.JsonPrimitive(principal.tenantId))
+                        put(
+                            "roles",
+                            kotlinx.serialization.json.JsonArray(
+                                principal.roles.map { kotlinx.serialization.json.JsonPrimitive(it.name) }
+                            )
+                        )
+                    }
+                )
+            } else {
+                call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "UNAUTHORIZED", "message" to "Not authenticated"))
+            }
+        }
         docsRoutes()
         workflowRoutes(startWorkflowUseCase, resumeAsyncWorkflowUseCase, definitionRepository, appJson, tenantRateLimiter)
         executionQueryRoutes(executionRepository)

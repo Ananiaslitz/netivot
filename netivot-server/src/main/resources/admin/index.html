@@ -189,7 +189,8 @@
             Start / Simulate
           </button>
 
-          <div class="pt-3 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Configure</div>
+          <div class="pt-3 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Configure
+          </div>
           <button onclick="switchView('workflows')" id="nav-workflows"
             class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent transition-colors">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -225,7 +226,8 @@
             Tenants
           </button>
 
-          <div class="pt-3 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Contracts &amp; Specs</div>
+          <div class="pt-3 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Contracts
+            &amp; Specs</div>
           <a href="/docs" target="_blank" rel="noopener"
             class="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors">
             <span class="flex items-center gap-2">OpenAPI /docs</span>
@@ -246,6 +248,16 @@
 
       <!-- Footer Auth Chip -->
       <div class="p-3 border-t border-slate-800/80 space-y-2">
+        <div class="px-2.5 py-2 rounded-lg bg-slate-900/70 border border-slate-800/90 space-y-1 text-[11px]">
+          <div class="flex items-center justify-between gap-1">
+            <span id="authSubjectLabel" class="font-medium text-slate-200 truncate">Checking auth...</span>
+            <span id="authRoleBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">—</span>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+            <span id="authTenantLabel">tenant: —</span>
+            <span id="authModeLabel"></span>
+          </div>
+        </div>
         <button onclick="openJwtModal()"
           class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs transition-colors">
           <span class="flex items-center gap-2 text-slate-300 font-medium">
@@ -283,7 +295,8 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                 d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
-            <input id="quickSearch" type="text" aria-label="Search executions" placeholder="Search execution_id, correlation_id, or idempotency_key..."
+            <input id="quickSearch" type="text" aria-label="Search executions"
+              placeholder="Search execution_id, correlation_id, or idempotency_key..."
               class="w-full bg-slate-950/80 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 rounded-lg pl-9 pr-16 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none transition-colors" />
             <button id="clearSearchBtn" onclick="clearSearch()" aria-label="Clear search"
               class="hidden absolute right-12 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs">✕</button>
@@ -319,7 +332,7 @@
           </button>
 
           <!-- Primary CTA -->
-          <button onclick="openNewExecutionModal()"
+          <button id="newExecBtn" onclick="openNewExecutionModal()"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm shadow-sky-600/20 transition-colors">
             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
@@ -431,12 +444,15 @@
         <!-- Bulk Actions Bar -->
         <div id="bulkActionBar"
           class="hidden rounded-xl bg-sky-950/50 border border-sky-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs text-sky-200 font-medium"><span id="bulkSelectedCount" class="font-bold tabular-nums">0</span> execution(s) selected</div>
+          <div class="text-xs text-sky-200 font-medium"><span id="bulkSelectedCount"
+              class="font-bold tabular-nums">0</span> execution(s) selected</div>
           <div class="flex items-center gap-2">
             <button onclick="runBulkRetry()"
-              class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Bulk Retry</button>
+              class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Bulk
+              Retry</button>
             <button onclick="runBulkCompensate()"
-              class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Bulk Compensate</button>
+              class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Bulk
+              Compensate</button>
             <button onclick="clearExecSelection()"
               class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Clear</button>
           </div>
@@ -449,7 +465,9 @@
               <thead>
                 <tr
                   class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th class="py-3 pl-4 pr-2 w-8"><input id="selectAllExecs" type="checkbox" aria-label="Select all executions" onchange="toggleSelectAllExecs(this.checked)" class="rounded bg-slate-950 border-slate-700 text-sky-500" /></th>
+                  <th class="py-3 pl-4 pr-2 w-8"><input id="selectAllExecs" type="checkbox"
+                      aria-label="Select all executions" onchange="toggleSelectAllExecs(this.checked)"
+                      class="rounded bg-slate-950 border-slate-700 text-sky-500" /></th>
                   <th class="py-3 px-4">Execution / Correlation</th>
                   <th class="py-3 px-4">Workflow</th>
                   <th class="py-3 px-4">Current State</th>
@@ -704,7 +722,8 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white">Outbox DLQ &amp; Audit Log</h1>
-            <p class="text-xs text-slate-400">Replay dead-lettered outbox events, recover COMPENSATION_FAILED sagas, and inspect admin audit trails</p>
+            <p class="text-xs text-slate-400">Replay dead-lettered outbox events, recover COMPENSATION_FAILED sagas, and
+              inspect admin audit trails</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="dlqReplayWorkflow"
@@ -728,12 +747,14 @@
 
         <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
           <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Dead-Lettered Outbox Messages</span>
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Dead-Lettered Outbox
+              Messages</span>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-3 px-4">Message ID</th>
                   <th class="py-3 px-4">Execution ID</th>
                   <th class="py-3 px-4">Event Type</th>
@@ -756,7 +777,8 @@
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-3 px-4">Timestamp</th>
                   <th class="py-3 px-4">Tenant</th>
                   <th class="py-3 px-4">Actor</th>
@@ -776,7 +798,8 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white">Human Tasks Inbox</h1>
-            <p class="text-xs text-slate-400">Claim, approve, or reject human-in-the-loop workflow approvals with SLA tracking</p>
+            <p class="text-xs text-slate-400">Claim, approve, or reject human-in-the-loop workflow approvals with SLA
+              tracking</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="inboxStatusFilter" onchange="loadInboxView()"
@@ -800,7 +823,8 @@
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-3 px-4">Title / State</th>
                   <th class="py-3 px-4">Execution ID</th>
                   <th class="py-3 px-4">Groups / Assignee</th>
@@ -820,15 +844,19 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white">Workflow Studio (Live YAML &amp; DAG Validator)</h1>
-            <p class="text-xs text-slate-400">Author declarative sagas with real-time GraphValidator, CEL syntax check, and Mermaid preview</p>
+            <p class="text-xs text-slate-400">Author declarative sagas with real-time GraphValidator, CEL syntax check,
+              and Mermaid preview</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button onclick="copyStudioYaml(this)"
-              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Copy YAML</button>
+              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Copy
+              YAML</button>
             <button onclick="downloadStudioYaml()"
-              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Download .yaml</button>
+              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Download
+              .yaml</button>
             <button onclick="testStudioInSimulator()"
-              class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors">Test in Simulator</button>
+              class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors">Test
+              in Simulator</button>
             <button onclick="validateStudioYaml()"
               class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition-colors">
               Validate &amp; Render DAG
@@ -869,7 +897,8 @@ states:
           </section>
           <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-col gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Live DAG Preview</span>
-            <div id="studioMermaidOutput" class="flex-1 min-h-[380px] rounded-lg bg-slate-950/70 border border-slate-800 p-4 overflow-auto flex items-center justify-center text-xs text-slate-500">
+            <div id="studioMermaidOutput"
+              class="flex-1 min-h-[380px] rounded-lg bg-slate-950/70 border border-slate-800 p-4 overflow-auto flex items-center justify-center text-xs text-slate-500">
               Click "Validate &amp; Render DAG" to preview
             </div>
           </section>
@@ -881,10 +910,12 @@ states:
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-lg font-semibold text-white">Control Plane Observability</h1>
-            <p class="text-xs text-slate-400">Live Kubernetes probes (/health/live, /health/ready), Prometheus metrics, and API contracts</p>
+            <p class="text-xs text-slate-400">Live Kubernetes probes (/health/live, /health/ready), Prometheus metrics,
+              and API contracts</p>
           </div>
           <button onclick="loadObservabilityView()"
-            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Refresh Telemetry</button>
+            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors">Refresh
+            Telemetry</button>
         </div>
 
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -893,7 +924,8 @@ states:
             <div id="obsLiveStatus" class="text-lg font-bold text-slate-200 mt-1">Checking...</div>
           </div>
           <div class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Readiness (/health/ready)</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Readiness (/health/ready)
+            </div>
             <div id="obsReadyStatus" class="text-lg font-bold text-slate-200 mt-1">Checking...</div>
           </div>
           <div class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4">
@@ -906,27 +938,41 @@ states:
           </div>
         </section>
 
-        <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
+        <section
+          class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="text-xs font-semibold uppercase tracking-wider text-slate-300">API &amp; AsyncAPI Contracts</div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
-            <a href="/docs" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300">Swagger /docs ↗</a>
-            <a href="/openapi.yaml" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-mono">/openapi.yaml ↗</a>
-            <a href="/asyncapi" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-indigo-300">AsyncAPI UI ↗</a>
-            <a href="/asyncapi.yaml" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-mono">/asyncapi.yaml ↗</a>
-            <a href="/metrics" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 font-mono">Raw /metrics ↗</a>
+            <a href="/docs" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300">Swagger
+              /docs ↗</a>
+            <a href="/openapi.yaml" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-mono">/openapi.yaml
+              ↗</a>
+            <a href="/asyncapi" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-indigo-300">AsyncAPI
+              UI ↗</a>
+            <a href="/asyncapi.yaml" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-mono">/asyncapi.yaml
+              ↗</a>
+            <a href="/metrics" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 font-mono">Raw
+              /metrics ↗</a>
           </div>
         </section>
 
         <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 overflow-hidden">
           <div class="px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Prometheus Metrics Explorer</span>
-            <input id="metricsSearchInput" type="text" placeholder="Filter metric name (e.g. sec_, hikaricp, jvm_)..." oninput="renderFilteredMetrics()"
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Prometheus Metrics
+              Explorer</span>
+            <input id="metricsSearchInput" type="text" placeholder="Filter metric name (e.g. sec_, hikaricp, jvm_)..."
+              oninput="renderFilteredMetrics()"
               class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1 text-xs font-mono text-slate-200 outline-none focus:border-sky-500 w-72" />
           </div>
           <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr
+                  class="border-b border-slate-800/90 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th class="py-2.5 px-4">Metric</th>
                   <th class="py-2.5 px-4 text-right">Value</th>
                 </tr>
@@ -941,7 +987,8 @@ states:
       <main id="view-tasks" class="flex-1 p-5 lg:p-6 space-y-5 hidden max-w-5xl w-full mx-auto">
         <div>
           <h1 class="text-lg font-semibold text-white">Pull-Based Worker Task Simulator</h1>
-          <p class="text-xs text-slate-400">Poll <code class="font-mono text-sky-300">task_queue</code> states, renew leases via heartbeat, and complete or fail leased tasks</p>
+          <p class="text-xs text-slate-400">Poll <code class="font-mono text-sky-300">task_queue</code> states, renew
+            leases via heartbeat, and complete or fail leased tasks</p>
         </div>
         <section class="rounded-xl bg-[#0e1526] border border-slate-800/90 p-5 space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -962,29 +1009,39 @@ states:
             </div>
           </div>
           <button onclick="pollWorkerTask()"
-            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Poll Next Task</button>
+            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Poll Next
+            Task</button>
 
           <div id="leasedTaskPanel" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>Task ID: <span id="leasedTaskId" class="font-mono text-sky-300"></span> · State: <span id="leasedTaskState" class="font-mono text-white"></span></div>
-              <button onclick="heartbeatWorkerTask()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Send Heartbeat</button>
+              <div>Task ID: <span id="leasedTaskId" class="font-mono text-sky-300"></span> · State: <span
+                  id="leasedTaskState" class="font-mono text-white"></span></div>
+              <button onclick="heartbeatWorkerTask()"
+                class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Send
+                Heartbeat</button>
             </div>
             <div>
               <div class="text-[11px] text-slate-400 mb-1">Leased Payload</div>
-              <pre id="leasedTaskPayload" class="rounded-lg bg-[#090d16] border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 overflow-x-auto"></pre>
+              <pre id="leasedTaskPayload"
+                class="rounded-lg bg-[#090d16] border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 overflow-x-auto"></pre>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-medium text-slate-300 mb-1">Completion Result (JSON)</label>
-                <textarea id="taskResultJson" rows="3" class="w-full bg-[#090d16] border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{}</textarea>
+                <textarea id="taskResultJson" rows="3"
+                  class="w-full bg-[#090d16] border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">{}</textarea>
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-300 mb-1">Failure Error Message</label>
                 <input id="taskErrorInput" type="text" placeholder="Optional error if failing task"
                   class="w-full bg-[#090d16] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-rose-500" />
                 <div class="mt-3 flex items-center gap-2">
-                  <button onclick="completeWorkerTask()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Complete Task</button>
-                  <button onclick="failWorkerTask()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Fail Task</button>
+                  <button onclick="completeWorkerTask()"
+                    class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Complete
+                    Task</button>
+                  <button onclick="failWorkerTask()"
+                    class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Fail
+                    Task</button>
                 </div>
               </div>
             </div>
@@ -1009,7 +1066,8 @@ states:
         </div>
         <div id="drawerMeta" class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"></div>
       </div>
-      <button onclick="closeDrawer()" aria-label="Close execution inspector" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+      <button onclick="closeDrawer()" aria-label="Close execution inspector"
+        class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
         </svg>
@@ -1023,11 +1081,13 @@ states:
         <button onclick="switchDrawerTab('timeline')" id="dtab-timeline"
           class="dtab px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-400 border border-sky-500/30">Timeline</button>
         <button onclick="switchDrawerTab('dag')" id="dtab-dag"
-          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Live DAG</button>
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Live
+          DAG</button>
         <button onclick="switchDrawerTab('signals')" id="dtab-signals"
           class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Signals</button>
         <button onclick="switchDrawerTab('context')" id="dtab-context"
-          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Context JSON</button>
+          class="dtab px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent">Context
+          JSON</button>
       </div>
       <div id="drawerActions" class="flex items-center gap-2"></div>
     </div>
@@ -1040,7 +1100,8 @@ states:
       <!-- Tab: Live DAG -->
       <div id="dpanel-dag" class="hidden space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs text-slate-400">Active state &amp; visited nodes are highlighted in the workflow graph.</span>
+          <span class="text-xs text-slate-400">Active state &amp; visited nodes are highlighted in the workflow
+            graph.</span>
           <div class="flex items-center gap-1.5">
             <button onclick="zoomDag('drawerDagViewport', 0.15)"
               class="px-2 py-1 rounded bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs">+</button>
@@ -1069,7 +1130,8 @@ states:
             </div>
             <div class="flex items-end">
               <button onclick="sendExecutionSignal()"
-                class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Send Signal</button>
+                class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Send
+                Signal</button>
             </div>
           </div>
           <div>
@@ -1090,13 +1152,15 @@ states:
       <!-- Tab: Context JSON -->
       <div id="dpanel-context" class="hidden space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <input id="contextFilterInput" type="text" placeholder="Filter top-level keys..." oninput="renderContextJson()"
+          <input id="contextFilterInput" type="text" placeholder="Filter top-level keys..."
+            oninput="renderContextJson()"
             class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1 text-xs font-mono text-slate-200 outline-none focus:border-sky-500 w-60" />
           <div class="flex items-center gap-2">
             <button onclick="copyText(currentContextJson, this)"
               class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Copy JSON</button>
             <button onclick="downloadContextJson()"
-              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Download .json</button>
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Download
+              .json</button>
           </div>
         </div>
         <pre id="drawerContextPre"
@@ -1370,11 +1434,13 @@ states:
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Variants (JSON Array)</label>
-          <textarea id="flagVariantsInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+          <textarea id="flagVariantsInput" rows="2"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">CEL Targeting Rules (JSON Array)</label>
-          <textarea id="flagRulesInput" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
+          <textarea id="flagRulesInput" rows="2"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-100 outline-none focus:border-sky-500">[]</textarea>
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
@@ -1445,7 +1511,8 @@ states:
     class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
     <div class="w-full max-w-lg rounded-2xl bg-[#0e1526] border border-sky-500/30 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-white">Dry-Run Feature Flag: <span id="evalFlagTitle" class="font-mono text-sky-400"></span></h3>
+        <h3 class="text-sm font-semibold text-white">Dry-Run Feature Flag: <span id="evalFlagTitle"
+            class="font-mono text-sky-400"></span></h3>
         <button onclick="closeModal('evaluateFlagModal')" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-3">
@@ -1470,13 +1537,15 @@ states:
 }</textarea>
           <div id="evalFlagPayloadErr" class="hidden text-xs text-rose-400 mt-1"></div>
         </div>
-        <div id="evalFlagResult" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono space-y-1"></div>
+        <div id="evalFlagResult"
+          class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono space-y-1"></div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
         <button onclick="closeModal('evaluateFlagModal')"
           class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Close</button>
         <button onclick="submitEvaluateFlag()"
-          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Simulate Evaluation</button>
+          class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Simulate
+          Evaluation</button>
       </div>
     </div>
   </div>
@@ -1487,15 +1556,23 @@ states:
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-amber-500/30 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-white">Time-Travel Reset</h3>
-        <button onclick="closeModal('resetExecutionModal')" aria-label="Close" class="text-slate-400 hover:text-white">✕</button>
+        <button onclick="closeModal('resetExecutionModal')" aria-label="Close"
+          class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-2 text-xs text-slate-300">
-        <p>Rewind execution <span id="resetExecIdLabel" class="font-mono text-amber-300"></span> back to sequence <strong id="resetSeqLabel" class="font-mono text-white"></strong> (<span id="resetStateLabel" class="font-mono text-sky-300"></span>)?</p>
-        <p class="text-[11px] text-slate-400">Events after this sequence will be superseded and an audit log entry will be recorded.</p>
+        <p>Rewind execution <span id="resetExecIdLabel" class="font-mono text-amber-300"></span> back to sequence
+          <strong id="resetSeqLabel" class="font-mono text-white"></strong> (<span id="resetStateLabel"
+            class="font-mono text-sky-300"></span>)?
+        </p>
+        <p class="text-[11px] text-slate-400">Events after this sequence will be superseded and an audit log entry will
+          be recorded.</p>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('resetExecutionModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button onclick="submitTimeTravelReset()" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Confirm Reset</button>
+        <button onclick="closeModal('resetExecutionModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button onclick="submitTimeTravelReset()"
+          class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Confirm
+          Reset</button>
       </div>
     </div>
   </div>
@@ -1506,7 +1583,8 @@ states:
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 id="humanTaskModalTitle" class="text-sm font-semibold text-white">Complete Human Task</h3>
-        <button onclick="closeModal('completeHumanTaskModal')" aria-label="Close" class="text-slate-400 hover:text-white">✕</button>
+        <button onclick="closeModal('completeHumanTaskModal')" aria-label="Close"
+          class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-3">
         <div>
@@ -1521,8 +1599,10 @@ states:
         </div>
       </div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('completeHumanTaskModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button id="humanTaskConfirmBtn" onclick="submitCompleteHumanTask()" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Confirm</button>
+        <button onclick="closeModal('completeHumanTaskModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button id="humanTaskConfirmBtn" onclick="submitCompleteHumanTask()"
+          class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Confirm</button>
       </div>
     </div>
   </div>
@@ -1533,12 +1613,15 @@ states:
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 id="confirmModalTitle" class="text-sm font-semibold text-white">Confirm Action</h3>
-        <button onclick="closeModal('confirmModal')" aria-label="Close" class="text-slate-400 hover:text-white">✕</button>
+        <button onclick="closeModal('confirmModal')" aria-label="Close"
+          class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div id="confirmModalBody" class="p-5 text-xs text-slate-300"></div>
       <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-950/40 flex justify-end gap-2">
-        <button onclick="closeModal('confirmModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
-        <button id="confirmModalBtn" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirm</button>
+        <button onclick="closeModal('confirmModal')"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Cancel</button>
+        <button id="confirmModalBtn"
+          class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirm</button>
       </div>
     </div>
   </div>
@@ -1548,10 +1631,15 @@ states:
     class="fixed inset-0 z-50 hidden items-start justify-center bg-black/70 backdrop-blur-xs pt-20 p-4">
     <div class="w-full max-w-xl rounded-2xl bg-[#0e1526] border border-slate-700 shadow-2xl overflow-hidden">
       <div class="p-3 border-b border-slate-800 flex items-center gap-2">
-        <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-        <input id="cmdPaletteInput" type="text" placeholder="Type a command, view, or execution ID..." oninput="renderCommandPalette()"
+        <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input id="cmdPaletteInput" type="text" placeholder="Type a command, view, or execution ID..."
+          oninput="renderCommandPalette()"
           class="w-full bg-transparent text-sm text-white placeholder-slate-500 outline-none" />
-        <button onclick="closeModal('cmdPaletteModal')" class="text-[11px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">ESC</button>
+        <button onclick="closeModal('cmdPaletteModal')"
+          class="text-[11px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">ESC</button>
       </div>
       <div id="cmdPaletteResults" class="max-h-80 overflow-y-auto divide-y divide-slate-800/60 p-1"></div>
     </div>
@@ -1563,14 +1651,20 @@ states:
     <div class="w-full max-w-md rounded-2xl bg-[#0e1526] border border-slate-800 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-white">Keyboard Shortcuts</h3>
-        <button onclick="closeModal('shortcutsModal')" aria-label="Close" class="text-slate-400 hover:text-white">✕</button>
+        <button onclick="closeModal('shortcutsModal')" aria-label="Close"
+          class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="p-5 space-y-2 text-xs text-slate-300">
-        <div class="flex justify-between"><span>Command Palette</span><kbd class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">Ctrl+K / ⌘K</kbd></div>
-        <div class="flex justify-between"><span>Focus Search</span><kbd class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">/</kbd></div>
-        <div class="flex justify-between"><span>Refresh Active View</span><kbd class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">r</kbd></div>
-        <div class="flex justify-between"><span>Close Drawer / Modal</span><kbd class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">Esc</kbd></div>
-        <div class="flex justify-between"><span>Show Shortcuts</span><kbd class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">?</kbd></div>
+        <div class="flex justify-between"><span>Command Palette</span><kbd
+            class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">Ctrl+K / ⌘K</kbd></div>
+        <div class="flex justify-between"><span>Focus Search</span><kbd
+            class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">/</kbd></div>
+        <div class="flex justify-between"><span>Refresh Active View</span><kbd
+            class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">r</kbd></div>
+        <div class="flex justify-between"><span>Close Drawer / Modal</span><kbd
+            class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">Esc</kbd></div>
+        <div class="flex justify-between"><span>Show Shortcuts</span><kbd
+            class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono">?</kbd></div>
       </div>
     </div>
   </div>
@@ -1778,6 +1872,10 @@ states:
     }
 
     function switchView(view) {
+      if (!canAccessView(view)) {
+        showToast('Access restricted for your current role', 'error');
+        return;
+      }
       ['executions', 'observability', 'workflows', 'simulate', 'tasks', 'tenants', 'flags', 'dlq', 'inbox', 'studio'].forEach(v => {
         const el = document.getElementById('view-' + v);
         if (el) el.classList.toggle('hidden', v !== view);
@@ -1829,9 +1927,9 @@ states:
               <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[11px]">${escapeHtml(t.status)}</span></td>
               <td class="py-2.5 px-4 text-slate-400 tabular-nums">${escapeHtml(t.sla_expires_at || '—')}</td>
               <td class="py-2.5 px-4 text-right space-x-1">
-                <button type="button" data-claim-task="${escapeHtml(t.id)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Claim</button>
+                ${isExecutor() ? `<button type="button" data-claim-task="${escapeHtml(t.id)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Claim</button>
                 <button type="button" data-approve-task="${escapeHtml(t.id)}" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Approve</button>
-                <button type="button" data-reject-task="${escapeHtml(t.id)}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white">Reject</button>
+                <button type="button" data-reject-task="${escapeHtml(t.id)}" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white">Reject</button>` : '<span class="text-[11px] text-slate-500">Read-only</span>'}
               </td>
             </tr>`;
           }).join('')
@@ -2241,14 +2339,17 @@ states:
       const st = ex.status;
       const btns = [];
       if (st === 'WAITING_ASYNC') {
-        btns.push(`<button onclick="event.stopPropagation(); openResumeModal('${corr}')" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Resume</button>`);
-        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+        if (isExecutor()) btns.push(`<button onclick="event.stopPropagation(); openResumeModal('${corr}')" class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Resume</button>`);
+        if (isAdmin()) btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
       } else if (st === 'RUNNING') {
-        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+        if (isAdmin()) btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
       } else if (st === 'FAILED' || st === 'COMPENSATION_FAILED') {
-        btns.push(`<button onclick="event.stopPropagation(); openRetryModal('${id}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-medium">Retry</button>`);
-        btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
-      } else {
+        if (isAdmin()) {
+          btns.push(`<button onclick="event.stopPropagation(); openRetryModal('${id}')" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-medium">Retry</button>`);
+          btns.push(`<button onclick="event.stopPropagation(); openCompensateModal('${id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-medium">Compensate</button>`);
+        }
+      }
+      if (btns.length === 0) {
         btns.push(`<button onclick="event.stopPropagation(); openExecution('${id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium">Inspect</button>`);
       }
       return `<div class="inline-flex items-center gap-1.5">${btns.join('')}</div>`;
@@ -2471,15 +2572,15 @@ states:
           ${durMs !== null && !isNaN(durMs) ? `<span class="tabular-nums text-slate-300">duration: ${durMs}ms</span>` : ''}
         `;
 
-        // State-guarded actions in drawer
+        // State-guarded & RBAC-guarded actions in drawer
         const actions = [];
-        if (ex.status === 'WAITING_ASYNC') {
+        if (ex.status === 'WAITING_ASYNC' && isExecutor()) {
           actions.push(`<button onclick="openResumeModal('${escapeHtml(corrId)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">Resume</button>`);
         }
-        if (ex.status === 'FAILED' || ex.status === 'COMPENSATION_FAILED') {
+        if ((ex.status === 'FAILED' || ex.status === 'COMPENSATION_FAILED') && isAdmin()) {
           actions.push(`<button onclick="openRetryModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">Retry</button>`);
         }
-        if (['RUNNING', 'WAITING_ASYNC', 'FAILED', 'COMPENSATION_FAILED'].includes(ex.status)) {
+        if (['RUNNING', 'WAITING_ASYNC', 'FAILED', 'COMPENSATION_FAILED'].includes(ex.status) && isAdmin()) {
           actions.push(`<button onclick="openCompensateModal('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Compensate</button>`);
         }
         actions.push(`<button onclick="openExecution('${escapeHtml(exId)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">Refresh</button>`);
@@ -2513,7 +2614,7 @@ states:
               ? `<span class="text-[10px] font-mono text-slate-500">+${Math.max(0, tsMs - prevTs)}ms</span>` : '';
             if (tsMs !== null) prevTs = tsMs;
             const badgeCls = evColor[evType] || 'border-slate-700 bg-slate-800 text-slate-300';
-            const resetBtn = (evType === 'STEP_OK' && ex.status !== 'COMPENSATING')
+            const resetBtn = (evType === 'STEP_OK' && ex.status !== 'COMPENSATING' && isAdmin())
               ? `<button type="button" data-reset-seq="${escapeHtml(seqNum)}" data-reset-state="${escapeHtml(stName)}" class="px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[10px] font-medium text-amber-300">↺ Reset to #${escapeHtml(seqNum)}</button>`
               : '';
             return `
@@ -2920,7 +3021,100 @@ states:
       }
     }
 
-    // ---------- JWT ----------
+    // ---------- JWT & RBAC Identity ----------
+    let currentIdentity = {
+      auth_enabled: false,
+      authenticated: false,
+      subject: 'anonymous',
+      tenant_id: 'default',
+      roles: ['SEC_ADMIN', 'SEC_EXECUTOR', 'SEC_VIEWER']
+    };
+
+    function hasRole(role) {
+      return Array.isArray(currentIdentity.roles) && currentIdentity.roles.includes(role);
+    }
+    function isAdmin() { return hasRole('SEC_ADMIN'); }
+    function isExecutor() { return hasRole('SEC_EXECUTOR') || hasRole('SEC_ADMIN'); }
+    function canAccessView(view) {
+      if (['dlq', 'tenants', 'flags', 'studio'].includes(view)) return isAdmin();
+      if (['simulate', 'tasks'].includes(view)) return isExecutor();
+      return true;
+    }
+
+    async function loadAuthIdentity() {
+      try {
+        const res = await fetch('/v1/auth/me', { headers: authHeaders() });
+        if (res.status === 401) {
+          currentIdentity = { auth_enabled: true, authenticated: false, subject: 'Unauthenticated', tenant_id: '', roles: [] };
+          applyRbacUi();
+          openJwtModal();
+          return;
+        }
+        if (res.ok) {
+          currentIdentity = await res.json();
+          applyRbacUi();
+        }
+      } catch {
+        applyRbacUi();
+      }
+    }
+
+    function applyRbacUi() {
+      const subjEl = document.getElementById('authSubjectLabel');
+      const roleEl = document.getElementById('authRoleBadge');
+      const tenEl = document.getElementById('authTenantLabel');
+      const modeEl = document.getElementById('authModeLabel');
+
+      if (subjEl) subjEl.textContent = currentIdentity.subject || 'anonymous';
+      if (tenEl) tenEl.textContent = currentIdentity.tenant_id ? `🔒 ${currentIdentity.tenant_id}` : 'tenant: —';
+      if (modeEl) modeEl.textContent = currentIdentity.auth_enabled ? 'RBAC ON' : 'DEV (Auth Off)';
+
+      const topRole = isAdmin() ? 'ADMIN' : isExecutor() ? 'EXECUTOR' : hasRole('SEC_VIEWER') ? 'VIEWER' : 'LOCKED';
+      if (roleEl) {
+        roleEl.textContent = topRole;
+        roleEl.className = topRole === 'ADMIN'
+          ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-300'
+          : topRole === 'EXECUTOR'
+            ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/20 text-sky-300'
+            : topRole === 'VIEWER'
+              ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-700 text-slate-200'
+              : 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300';
+      }
+
+      // Gate navigation items by role
+      ['dlq', 'tenants', 'flags', 'studio'].forEach(v => {
+        const el = document.getElementById('nav-' + v);
+        if (el) el.classList.toggle('hidden', !isAdmin());
+      });
+      ['simulate', 'tasks'].forEach(v => {
+        const el = document.getElementById('nav-' + v);
+        if (el) el.classList.toggle('hidden', !isExecutor());
+      });
+      const newExecBtn = document.getElementById('newExecBtn');
+      if (newExecBtn) newExecBtn.classList.toggle('hidden', !isExecutor());
+
+      // Strict tenant lock when authenticated with AUTH_ENABLED=true
+      const lockTenant = Boolean(currentIdentity.auth_enabled && currentIdentity.authenticated && currentIdentity.tenant_id);
+      ['filterTenant', 'simTenant', 'modalTenant', 'auditTenantFilter', 'flagTenantInput', 'rolloutTenantInput', 'evalFlagTenant'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (lockTenant) {
+          if (el.tagName === 'SELECT' && !Array.from(el.options).some(o => o.value === currentIdentity.tenant_id)) {
+            const opt = document.createElement('option');
+            opt.value = currentIdentity.tenant_id;
+            opt.textContent = currentIdentity.tenant_id;
+            el.appendChild(opt);
+          }
+          el.value = currentIdentity.tenant_id;
+          el.disabled = true;
+          el.title = `Locked to authenticated tenant '${currentIdentity.tenant_id}'`;
+        } else {
+          el.disabled = false;
+          el.title = '';
+        }
+      });
+    }
+
     function updateJwtBadge() {
       const tok = localStorage.getItem('netivot_jwt');
       const badge = document.getElementById('jwtStatusBadge');
@@ -2936,19 +3130,21 @@ states:
       document.getElementById('jwtInput').value = localStorage.getItem('netivot_jwt') || '';
       openModal('jwtModal');
     }
-    function saveJwt() {
+    async function saveJwt() {
       const val = document.getElementById('jwtInput').value.trim();
       if (val) localStorage.setItem('netivot_jwt', val);
       else localStorage.removeItem('netivot_jwt');
       updateJwtBadge();
       closeModal('jwtModal');
+      await loadAuthIdentity();
       refreshAll(true);
     }
-    function clearJwt() {
+    async function clearJwt() {
       localStorage.removeItem('netivot_jwt');
       document.getElementById('jwtInput').value = '';
       updateJwtBadge();
       closeModal('jwtModal');
+      await loadAuthIdentity();
       refreshAll(true);
     }
 
@@ -3385,12 +3581,17 @@ states:
     document.getElementById('simIdemKey').value = crypto.randomUUID();
     document.getElementById('simCorrId').value = 'corr-' + crypto.randomUUID().slice(0, 8);
     updateJwtBadge();
-    loadWorkflowsList();
-    loadTenantsList();
-    const initialHash = window.location.hash.replace('#', '');
-    if (initialHash && document.getElementById('view-' + initialHash)) switchView(initialHash);
-    refreshAll(true);
-    startRefreshLoop();
+    (async () => {
+      await loadAuthIdentity();
+      await Promise.all([loadWorkflowsList(), loadTenantsList()]);
+      applyRbacUi();
+      const initialHash = window.location.hash.replace('#', '');
+      if (initialHash && document.getElementById('view-' + initialHash) && canAccessView(initialHash)) {
+        switchView(initialHash);
+      }
+      refreshAll(true);
+      startRefreshLoop();
+    })();
   </script>
 </body>
 
