@@ -13,7 +13,7 @@ COPY netivot-cli/src netivot-cli/src
 COPY netivot-server/src netivot-server/src
 RUN gradle :netivot-server:installDist --no-daemon
 
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:25-jre-jammy
 WORKDIR /app
 RUN groupadd -r -g 1000 sec && useradd -r -u 1000 -g sec sec
 COPY --from=builder --chown=sec:sec /app/netivot-server/build/install/netivot-server ./
