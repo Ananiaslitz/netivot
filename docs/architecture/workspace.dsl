@@ -1,6 +1,7 @@
 workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Declarative Saga Execution Coordinator" {
 
     model {
+        !impliedRelationships false
         properties {
             "structurizr.groupSeparator" "/"
         }
@@ -9,11 +10,11 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
         # People / Actors
         # =====================================================================
         platformEngineer = person "Platform Engineer / SRE" "Authors YAML + CEL workflows, monitors sagas, manages tenants/flags, and triggers DLQ replays or time-travel resets." "Person"
-        clientApp = person "Client Application / Microservice" "Triggers workflows, polls execution status, and delivers async resume callbacks or task/signal completions." "Person"
 
         # =====================================================================
         # External Software Systems
         # =====================================================================
+        clientApp = softwareSystem "Client Microservices" "Triggers workflows, polls execution status, and delivers async resume callbacks or task/signal completions." "External"
         downstreamServices = softwareSystem "Downstream HTTP Services" "External domain microservices (e.g., Ledger, SPI, Pix Core) and webhook endpoints invoked by saga steps and compensations." "External"
         kafka = softwareSystem "Apache Kafka" "Optional event streaming backbone for asynchronous workflow ingress (start/resume) and CloudEvents outbox publishing." "External,Optional"
         oidcIdp = softwareSystem "OIDC / JWKS Identity Provider" "External identity provider issuing RS256 JWTs and serving JWKS public keys for RBAC (SEC_VIEWER, SEC_EXECUTOR, SEC_ADMIN)." "External"
@@ -95,11 +96,11 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
         platformEngineer -> netivot "Monitors sagas, manages tenants/flags, validates YAML, and triggers resets/replays" "HTTPS / CLI"
         clientApp -> netivot "Starts and resumes sagas, polls status, completes tasks/signals" "REST / gRPC / SDK"
         netivot -> downstreamServices "Executes forward HTTP steps, LIFO compensations, and webhook outbox events" "HTTPS / JSON"
-        netivot -> kafka "Consumes start/resume commands and publishes CloudEvents 1.0 outbox messages" "Kafka Protocol"
+        netivot -> kafka "Consumes start/resume commands and publishes CloudEvents 1.0 outbox messages" "Kafka Protocol" "Optional"
         netivot -> oidcIdp "Fetches JWKS public keys to verify RS256 JWT tokens" "HTTPS / JWKS"
         observabilityStack -> netivot "Scrapes Prometheus metrics from /metrics" "HTTP"
         netivot -> observabilityStack "Exports distributed traces via OTLP gRPC" "OTLP gRPC"
-        netivot -> opaEngine "Evaluates RBAC/ABAC policies for Admin operations" "HTTP / JSON"
+        netivot -> opaEngine "Evaluates RBAC/ABAC policies for Admin operations" "HTTP / JSON" "Optional"
 
         # =====================================================================
         # Relationships — Container Level
@@ -120,7 +121,7 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
 
         backgroundWorkers -> netivotServer "Invokes ProcessTimeouts, ProcessStuckExecutions, StartWorkflow, and ResumeAsyncWorkflow use cases" "In-process"
         backgroundWorkers -> postgres "Claims timeouts, stale leases, outbox messages, and purges retention data" "JDBC / PostgreSQL"
-        backgroundWorkers -> kafka "Consumes netivot.workflow.start/resume and publishes to netivot.saga.events" "Kafka Protocol"
+        backgroundWorkers -> kafka "Consumes netivot.workflow.start/resume and publishes to netivot.saga.events" "Kafka Protocol" "Optional"
         backgroundWorkers -> downstreamServices "Delivers CloudEvents 1.0 webhook outbox notifications" "HTTPS / JSON"
 
         # =====================================================================
@@ -268,34 +269,34 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
         # 3. Component View (netivot-server)
         component netivotServer "Components" "netivot-server — Clean Architecture Components" {
             include *
-            autoLayout tb
+            autoLayout lr 300 120
         }
 
         # 4. Dynamic View 1: Async Saga Happy Path (start -> 202 -> resume -> 200)
         dynamic netivot "AsyncSagaHappyPath" "Async Saga Happy Path: start -> 202 Accepted -> resume -> 200 OK" {
-            clientApp -> netivotServer "1. POST /v1/workflows/pix-cashout/executions (Idempotency-Key, X-Correlation-Id)"
-            netivotServer -> postgres "2. Persist execution (RUNNING) & VALIDATE_ACCOUNT / HOLD_FUNDS events"
-            netivotServer -> downstreamServices "3. Execute synchronous steps (VALIDATE_ACCOUNT -> HOLD_FUNDS)"
-            netivotServer -> downstreamServices "4. Dispatch async step (DISPATCH_SPI)"
-            netivotServer -> postgres "5. Suspend at WAIT_ASYNC (HTTP 202 Accepted returned to client)"
-            clientApp -> netivotServer "6. POST /v1/workflows/resume/{correlationId} (SPI_CONFIRMED)"
-            netivotServer -> postgres "7. Optimistic lock & resume execution"
-            netivotServer -> downstreamServices "8. Execute SETTLE_LEDGER"
-            netivotServer -> postgres "9. Mark COMPLETED_END & enqueue outbox event (HTTP 200 OK)"
-            backgroundWorkers -> postgres "10. Claim & mark outbox message published"
-            backgroundWorkers -> kafka "11. Publish CloudEvents 1.0 completion event"
+            clientApp -> netivotServer "POST /v1/workflows/pix-cashout/executions (Idempotency-Key, X-Correlation-Id)"
+            netivotServer -> postgres "Persist execution (RUNNING) & VALIDATE_ACCOUNT / HOLD_FUNDS events"
+            netivotServer -> downstreamServices "Execute synchronous steps (VALIDATE_ACCOUNT -> HOLD_FUNDS)"
+            netivotServer -> downstreamServices "Dispatch async step (DISPATCH_SPI)"
+            netivotServer -> postgres "Suspend at WAIT_ASYNC (HTTP 202 Accepted returned to client)"
+            clientApp -> netivotServer "POST /v1/workflows/resume/{correlationId} (SPI_CONFIRMED)"
+            netivotServer -> postgres "Optimistic lock & resume execution"
+            netivotServer -> downstreamServices "Execute SETTLE_LEDGER"
+            netivotServer -> postgres "Mark COMPLETED_END & enqueue outbox event (HTTP 200 OK)"
+            backgroundWorkers -> postgres "Claim & mark outbox message published"
+            backgroundWorkers -> kafka "Publish CloudEvents 1.0 completion event"
             autoLayout lr
         }
 
         # 5. Dynamic View 2: Timeout & LIFO Compensation
         dynamic netivot "TimeoutAndLifoCompensation" "Timeout Detection & Guaranteed LIFO Compensation" {
-            backgroundWorkers -> postgres "1. TimeoutSchedulerWorker polls expired WAIT_ASYNC executions"
-            backgroundWorkers -> netivotServer "2. Invoke ProcessTimeoutsUseCase"
-            netivotServer -> postgres "3. Transition execution to COMPENSATING & acquire fencing token"
-            netivotServer -> downstreamServices "4. Execute LIFO compensations (reverse order of completed steps)"
-            netivotServer -> postgres "5. Record compensation events, mark COMPENSATED, & enqueue outbox event"
-            backgroundWorkers -> postgres "6. OutboxPublisherWorker claims outbox message"
-            backgroundWorkers -> downstreamServices "7. Deliver CloudEvents 1.0 webhook notification"
+            backgroundWorkers -> postgres "TimeoutSchedulerWorker polls expired WAIT_ASYNC executions"
+            backgroundWorkers -> netivotServer "Invoke ProcessTimeoutsUseCase"
+            netivotServer -> postgres "Transition execution to COMPENSATING & acquire fencing token"
+            netivotServer -> downstreamServices "Execute LIFO compensations (reverse order of completed steps)"
+            netivotServer -> postgres "Record compensation events, mark COMPENSATED, & enqueue outbox event"
+            backgroundWorkers -> postgres "OutboxPublisherWorker claims outbox message"
+            backgroundWorkers -> downstreamServices "Deliver CloudEvents 1.0 webhook notification"
             autoLayout lr
         }
 
@@ -334,6 +335,7 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
             }
             element "Optional" {
                 border dashed
+                opacity 85
             }
             element "Server" {
                 shape RoundedBox
@@ -393,6 +395,11 @@ workspace "Netivot" "C4 Architecture Model for Netivot — PostgreSQL-Native Dec
                 color #94a3b8
                 thickness 2
                 fontSize 18
+                routing Curved
+            }
+            relationship "Optional" {
+                style dashed
+                color #64748b
             }
         }
     }
