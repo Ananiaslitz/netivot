@@ -12,7 +12,7 @@ application {
     mainClass.set("com.sec.ApplicationKt")
 }
 
-val ktorVersion = "3.6.2"
+val ktorVersion = "3.6.3"
 val coroutinesVersion = "1.10.1"
 val flywayVersion = "13.15.0"
 val hikariVersion = "6.2.1"
