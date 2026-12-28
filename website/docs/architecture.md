@@ -20,10 +20,10 @@ Netivot strictly follows **Clean Architecture** and **Domain-Driven Design** (`d
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["System Context View: Netivot"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     1["Platform Engineer / SRE
 [Person]
@@ -82,10 +82,10 @@ PostgreSQL-native declarative Saga Execution Coordinator (SEC) driven by YAML + 
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["Container View: Netivot"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     1["Platform Engineer / SRE
 [Person]
@@ -117,7 +117,7 @@ Optional Open Policy Agent evaluating fine-grained RBAC/ABAC policies for sensit
     style 7 fill:#1e293b,stroke:#64748b,color:#e2e8f0
 
     subgraph 8 ["Netivot"]
-      style 8 fill:#ffffff,stroke:#38bdf8,color:#38bdf8
+      style 8 fill:#0c1220,stroke:#38bdf8,color:#38bdf8
 
       45["CNCF Admin Console
 [Container: HTML, Tailwind CSS, Mermaid.js]
@@ -186,10 +186,10 @@ etivot-server)
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["Component View: Netivot - netivot-server"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     1["Platform Engineer / SRE
 [Person]
@@ -218,13 +218,13 @@ Optional Open Policy Agent evaluating fine-grained RBAC/ABAC policies for sensit
     style 7 fill:#1e293b,stroke:#64748b,color:#e2e8f0
 
     subgraph 8 ["Netivot"]
-      style 8 fill:#ffffff,stroke:#38bdf8,color:#38bdf8
+      style 8 fill:#0c1220,stroke:#38bdf8,color:#38bdf8
 
       subgraph 9 ["netivot-server"]
-        style 9 fill:#ffffff,stroke:#38bdf8,color:#38bdf8
+        style 9 fill:#0c1220,stroke:#38bdf8,color:#38bdf8
 
         subgraph group1 ["Application"]
-          style group1 fill:#ffffff,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
+          style group1 fill:#0c1220,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
 
           19("StartWorkflowUseCase
 [Component: Kotlin UseCase]
@@ -257,7 +257,7 @@ Reclaims stale RUNNING executions whose lease/heartbeat expired via fencing toke
         end
 
         subgraph group2 ["Domain"]
-          style group2 fill:#ffffff,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
+          style group2 fill:#0c1220,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
 
           26("SagaEngine
 [Component: Pure Kotlin]
@@ -298,7 +298,7 @@ Time-ordered UUIDv7 generator for B-tree index locality on executions and events
         end
 
         subgraph group3 ["Infrastructure"]
-          style group3 fill:#ffffff,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
+          style group3 fill:#0c1220,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
 
           35("PostgresExecutionRepository
 [Component: JDBC / HikariCP]
@@ -343,7 +343,7 @@ Loads and validates YAML workflow definitions from classpath and GitOps director
         end
 
         subgraph group4 ["Interfaces"]
-          style group4 fill:#ffffff,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
+          style group4 fill:#0c1220,stroke:#cccccc,color:#cccccc,stroke-dasharray:5
 
           10("WorkflowRoutes
 [Component: Ktor Routing]
@@ -563,13 +563,13 @@ Client libraries for Kotlin, Java 21, Go, TypeScript, and PHP 8.2+ with automati
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["Dynamic View: Netivot"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     subgraph 8 ["Netivot"]
-      style 8 fill:#ffffff,stroke:#38bdf8,color:#38bdf8
+      style 8 fill:#0c1220,stroke:#38bdf8,color:#38bdf8
 
       46["Background Workers
 [Container: Kotlin Coroutines, Kafka Client]
@@ -628,13 +628,13 @@ Optional event streaming backbone for asynchronous workflow ingress (start/resum
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["Dynamic View: Netivot"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     subgraph 8 ["Netivot"]
-      style 8 fill:#ffffff,stroke:#38bdf8,color:#38bdf8
+      style 8 fill:#0c1220,stroke:#38bdf8,color:#38bdf8
 
       46["Background Workers
 [Container: Kotlin Coroutines, Kafka Client]
@@ -677,19 +677,19 @@ External domain microservices (e.g., Ledger, SPI, Pix Core) and webhook endpoint
 
 ```mermaid
 graph LR
-  linkStyle default fill:#ffffff
+  linkStyle default fill:#0c1220,color:#e2e8f0
 
   subgraph diagram ["Deployment View: Netivot - Kubernetes"]
-    style diagram fill:#ffffff,stroke:#ffffff
+    style diagram fill:transparent,stroke:transparent
 
     subgraph 146 ["Kubernetes Cluster"]
-      style 146 fill:#ffffff,stroke:#444444,color:#f8fafc
+      style 146 fill:#0c1220,stroke:#444444,color:#f8fafc
 
       subgraph 147 ["netivot-system Namespace"]
-        style 147 fill:#ffffff,stroke:#444444,color:#f8fafc
+        style 147 fill:#0c1220,stroke:#444444,color:#f8fafc
 
         subgraph 148 ["Netivot Pod (HPA 2..10 / KEDA 2..20)"]
-          style 148 fill:#ffffff,stroke:#444444,color:#f8fafc
+          style 148 fill:#0c1220,stroke:#444444,color:#f8fafc
 
           149("netivot-server
 [Container: Kotlin 2.1, Ktor 3 (Netty), gRPC]
@@ -706,7 +706,7 @@ Air-gap safe single-page application served at /admin with live Mermaid DAGs, ex
         end
 
         subgraph 154 ["PostgreSQL 16"]
-          style 154 fill:#ffffff,stroke:#444444,color:#f8fafc
+          style 154 fill:#0c1220,stroke:#444444,color:#f8fafc
 
           155[("PostgreSQL 16
 [Container: PostgreSQL 16]
@@ -715,7 +715,7 @@ Relational store with Flyway migrations (V1-V18) for executions, workflow_events
         end
 
         subgraph 158 ["Kafka Cluster (Optional)"]
-          style 158 fill:#ffffff,stroke:#444444,color:#f8fafc
+          style 158 fill:#0c1220,stroke:#444444,color:#f8fafc
 
           159["Apache Kafka
 [Software System]
@@ -724,7 +724,7 @@ Optional event streaming backbone for asynchronous workflow ingress (start/resum
         end
 
         subgraph 161 ["Observability Stack"]
-          style 161 fill:#ffffff,stroke:#444444,color:#f8fafc
+          style 161 fill:#0c1220,stroke:#444444,color:#f8fafc
 
           162["Observability Stack
 [Software System]
@@ -733,7 +733,7 @@ Prometheus (scraping /metrics), Grafana dashboards, and OpenTelemetry Collector 
         end
 
         subgraph 165 ["OPA Sidecar / Service (Optional)"]
-          style 165 fill:#ffffff,stroke:#444444,color:#f8fafc
+          style 165 fill:#0c1220,stroke:#444444,color:#f8fafc
 
           166["OPA Policy Engine
 [Software System]
@@ -764,6 +764,7 @@ Optional Open Policy Agent evaluating fine-grained RBAC/ABAC policies for sensit
 
   end
 ```
+
 
 
 
