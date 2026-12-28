@@ -6,7 +6,7 @@ const config = {
   title: 'Netivot',
   tagline: 'PostgreSQL-Native Declarative Saga Execution Coordinator',
   url: 'https://ananiaslitz.github.io',
-  baseUrl: '/netivot/',
+  baseUrl: process.env.DOCUSAURUS_BASE_URL || '/',
   organizationName: 'Ananiaslitz',
   projectName: 'netivot',
   onBrokenLinks: 'throw',
